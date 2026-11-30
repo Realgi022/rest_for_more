@@ -123,9 +123,7 @@ class _BlockedAppsScreenState extends State<BlockedAppsScreen> {
 
               const SizedBox(height: 16),
 
-              // if (!_loading && !_accessibilityEnabled) const _TutorialBlock(),
-              if (!_loading && _error == null && !_accessibilityEnabled)
-                const TutorialBlock(),
+              if (!_loading && _error == null && !_accessibilityEnabled) const TutorialBlock(),
 
               if (_accessibilityEnabled) ...[
                 Text(

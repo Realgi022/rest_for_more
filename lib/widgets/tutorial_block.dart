@@ -23,6 +23,18 @@ class _TutorialBlockState extends State<TutorialBlock> {
     (en: 'On the Blocked apps page, swipe down to refresh the app list.', nl: 'Veeg op de pagina Geblokkeerde apps omlaag om de lijst te vernieuwen.'),
   ];
 
+  final tutorialSteps = [
+  'assets/tutorial/app_blocker_samsung/step_1.png',
+  'assets/tutorial/app_blocker_samsung/step_2.png',
+  'assets/tutorial/app_blocker_samsung/step_3.png',
+  'assets/tutorial/app_blocker_samsung/step_4.png',
+  'assets/tutorial/app_blocker_samsung/step_5.png',
+  'assets/tutorial/app_blocker_samsung/step_6.png',
+  'assets/tutorial/app_blocker_samsung/step_7.png',
+  'assets/tutorial/app_blocker_samsung/step_8.png',
+  'assets/tutorial/app_blocker_samsung/step_9.gif',
+  ];
+
   void _goTo(int page) {
     if (MediaQuery.disableAnimationsOf(context)) {
       _controller.jumpToPage(page);
@@ -74,7 +86,7 @@ class _TutorialBlockState extends State<TutorialBlock> {
               itemCount: count,
               onPageChanged: (index) => setState(() => _index = index),
               itemBuilder: (context, index) => Image.asset(
-                'assets/tutorial/app_blocker_samsung/step_${index + 1}.png',
+                tutorialSteps[index],
                 fit: BoxFit.contain,
                 excludeFromSemantics: true,
               ),
