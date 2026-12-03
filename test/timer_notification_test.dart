@@ -10,12 +10,14 @@ void main() {
   final timer = FocusTimerService.instance;
   final calls = <MethodCall>[];
   var exactAllowed = true;
+  var notificationsGranted = true;
   Map<String, Object?>? pending;
 
   void expectSchedule(String mode) {
     final call = calls.last;
     expect(call.method, 'zonedSchedule');
     expect(call.arguments['body'], 'The timer has ended');
+    expect(call.arguments['payload'], 'timer_complete');
     expect(call.arguments['platformSpecifics']['scheduleMode'], mode);
     expect(pending, isNotNull);
   }
@@ -25,13 +27,17 @@ void main() {
     calls.clear();
     pending = null;
     exactAllowed = true;
+    notificationsGranted = true;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           calls.add(call);
           switch (call.method) {
             case 'initialize':
-            case 'requestNotificationsPermission':
               return true;
+            case 'requestNotificationsPermission':
+              return notificationsGranted;
+            case 'areNotificationsEnabled':
+              return notificationsGranted;
             case 'canScheduleExactNotifications':
               return exactAllowed;
             case 'zonedSchedule':
@@ -112,5 +118,23 @@ void main() {
     unawaited(timer.finishTimer());
     await tester.pump(const Duration(seconds: 5));
     expect(calls.where((call) => call.method == 'show'), isEmpty);
+  });
+
+  testWidgets('notification permission denied does not schedule', (
+    tester,
+  ) async {
+    notificationsGranted = false;
+    timer.startWithDuration(const Duration(seconds: 30));
+    await tester.pump();
+
+    expect(calls.where((call) => call.method == 'zonedSchedule'), isEmpty);
+    expect(
+      calls.where((call) => call.method == 'requestNotificationsPermission'),
+      isNotEmpty,
+    );
+    expect(pending, isNull);
+
+    timer.cancelTimer();
+    await tester.pump();
   });
 }

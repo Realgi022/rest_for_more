@@ -13,6 +13,7 @@ import 'screens/today.dart';
 import 'screens/progress.dart';
 import 'screens/calendar.dart';
 import 'screens/all_steps.dart';
+import 'services/notification_service.dart';
 import 'services/mode_schedule_service.dart';
 import 'services/timer_service.dart';
 import 'controllers/time_format_controller.dart';
@@ -140,6 +141,11 @@ Future<void> main() async {
   await weekStartController.load();
   onboardingDone = await OnboardingFlow.isDone();
   await modeScheduleService.load();
+  NotificationService.onNotificationTap = (response) {
+    if (response.payload == NotificationService.timerCompletePayload) {
+      router.go('/');
+    }
+  };
   for (final modeId in ModeId.values) {
     modeScheduleService.registerActivator(modeId, (_, remaining) {
       final timer = FocusTimerService.instance;

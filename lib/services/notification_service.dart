@@ -10,11 +10,26 @@ import '../localization/app_language.dart';
 class NotificationService {
   static final FlutterLocalNotificationsPlugin _notifications =
       FlutterLocalNotificationsPlugin();
-  static const _completionId = 1002;
+
+  static const int _completionId = 1002;
+  static const int _runningTimerId = 1001;
+  static const String _completionChannelId = 'focus_timer_complete';
+  static const String _activeTimerChannelId = 'active_timer';
+
+  /// Payload attached to timer-completion notifications.
+  static const String timerCompletePayload = 'timer_complete';
+
   static bool _initialized = false;
   static Future<void>? _completionWork;
   static AndroidScheduleMode? _completionScheduleMode;
   static bool _requestedPermission = false;
+
+  /// Called when the user taps a notification.
+  ///
+  /// Set this from the app entry point to wire navigation. Keep handlers small:
+  /// inspect `response.payload`, then route/update state.
+  static FutureOr<void> Function(NotificationResponse response)?
+  onNotificationTap;
 
   static bool get supportsTimerAlerts =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -26,7 +41,16 @@ class NotificationService {
 
     const settings = InitializationSettings(android: androidSettings);
 
-    await _notifications.initialize(settings: settings);
+    await _notifications.initialize(
+      settings: settings,
+      onDidReceiveNotificationResponse: _onNotificationResponse,
+    );
+  }
+
+  static Future<void> _onNotificationResponse(
+    NotificationResponse response,
+  ) async {
+    await onNotificationTap?.call(response);
   }
 
   static AndroidFlutterLocalNotificationsPlugin get _android => _notifications
@@ -37,11 +61,12 @@ class NotificationService {
   static NotificationDetails _completionDetails(AppStrings t) =>
       NotificationDetails(
         android: AndroidNotificationDetails(
-          'focus_timer_complete',
+          _completionChannelId,
           t.timerCompletionNotifications,
           importance: Importance.high,
           priority: Priority.high,
           onlyAlertOnce: true,
+          category: AndroidNotificationCategory.alarm,
         ),
       );
 
@@ -79,22 +104,43 @@ class NotificationService {
     }
   }
 
-  static Future<void> _requestPermission() async {
+  static Future<bool> _requestPermission() async {
     try {
-      await _android.requestNotificationsPermission();
+      // `null` means the platform has no runtime grant to report (older
+      // Android); treat it as granted. `false` means the user denied it.
+      return await _android.requestNotificationsPermission() ?? true;
     } catch (error) {
       debugPrint('Focus timer notification permission: $error');
+      // Preserve the old behavior: notification delivery is best-effort and
+      // must never block timer state. Android silently no-ops if denied.
+      return true;
     }
+  }
+
+  static Future<bool> _ensureNotificationPermission() async {
+    if (!supportsTimerAlerts) return false;
+
+    try {
+      if (await _android.areNotificationsEnabled() ?? true) return true;
+    } catch (error) {
+      debugPrint('Focus timer notification permission check: $error');
+      return true;
+    }
+
+    // Only ask once per process; if the user denied, don't nag on every timer.
+    // Android still lets them enable notifications later in system settings,
+    // and `areNotificationsEnabled` will then return true.
+    if (_requestedPermission) return false;
+    _requestedPermission = true;
+    return _requestPermission();
   }
 
   static Future<void> scheduleTimerCompletion(DateTime endTime) =>
       _updateCompletion(() async {
         _completionScheduleMode = null;
         await _notifications.cancel(id: _completionId);
-        if (!_requestedPermission) {
-          _requestedPermission = true;
-          unawaited(_requestPermission());
-        }
+
+        if (!await _ensureNotificationPermission()) return;
 
         final t = AppStrings(appLanguageController.value);
         // The Android plugin truncates the timestamp to whole seconds.
@@ -118,6 +164,7 @@ class NotificationService {
             scheduledDate: scheduledDate,
             notificationDetails: _completionDetails(t),
             androidScheduleMode: mode,
+            payload: timerCompletePayload,
           );
           _completionScheduleMode = mode;
         }
@@ -157,16 +204,23 @@ class NotificationService {
       title: t.focusTimer,
       body: t.timerEnded,
       notificationDetails: _completionDetails(t),
+      payload: timerCompletePayload,
     );
   });
 
   // RUNNING TIMER
   static Future<void> showTimerNotification(Duration duration) async {
+    if (!supportsTimerAlerts) return;
+    if (!_initialized) {
+      await _initialize();
+      _initialized = true;
+    }
+
     final endTime = DateTime.now().add(duration);
     final t = AppStrings(appLanguageController.value);
 
     final androidDetails = AndroidNotificationDetails(
-      'active_timer',
+      _activeTimerChannelId,
       t.activeTimer,
       channelDescription: t.activeTimerDescription,
 
@@ -200,7 +254,7 @@ class NotificationService {
     );
 
     await _notifications.show(
-      id: 1001,
+      id: _runningTimerId,
       title: t.focusTimer,
       body: t.timerDuration(_formatTime(duration)),
       notificationDetails: NotificationDetails(android: androidDetails),
@@ -209,10 +263,16 @@ class NotificationService {
 
   // PAUSED TIMER
   static Future<void> showPausedTimerNotification(Duration remaining) async {
+    if (!supportsTimerAlerts) return;
+    if (!_initialized) {
+      await _initialize();
+      _initialized = true;
+    }
+
     final t = AppStrings(appLanguageController.value);
 
     final androidDetails = AndroidNotificationDetails(
-      'active_timer',
+      _activeTimerChannelId,
       t.activeTimer,
       channelDescription: t.activeTimerDescription,
 
@@ -244,7 +304,7 @@ class NotificationService {
     );
 
     await _notifications.show(
-      id: 1001,
+      id: _runningTimerId,
       title: _formatTime(remaining),
       body: t.timerPaused,
       notificationDetails: NotificationDetails(android: androidDetails),
@@ -252,7 +312,8 @@ class NotificationService {
   }
 
   static Future<void> cancelTimerNotification() async {
-    await _notifications.cancel(id: 1001);
+    if (!supportsTimerAlerts) return;
+    await _notifications.cancel(id: _runningTimerId);
   }
 
   static String _formatTime(Duration duration) {
