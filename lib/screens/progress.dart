@@ -28,7 +28,9 @@ const _icons = <String, IconData>{
 
 const _boxName = 'RestNest';
 
-/// Verandert telkens als het plan wijzigt, zodat Today en Progress elkaar bijwerken
+/// Verandert telkens als het plan of het lopende moment wijzigt (start,
+/// pauze, hervatten, klaar), zodat Today, Progress en elk open
+/// moment-scherm elkaar bijwerken.
 final ValueNotifier<int> _planTick = ValueNotifier<int>(0);
 void _planChanged() => _planTick.value++;
 
@@ -90,6 +92,17 @@ Future<bool> _applySession(PlanDay planDay, int sessionMin, int goal) async {
 
   await PlanRepository.savePartialMinutes(planDay.day, total);
   return false;
+}
+
+/// Verwerkt het resultaat van het moment-scherm precies één keer, ook als
+/// twee moment-schermen (Today en Progress) tegelijk zijn afgelopen.
+Future<void> _applyMomentResult(PlanDay day, int? result, int goal) async {
+  if (result == null) return;
+  final fresh = await PlanService.load();
+  if (!fresh.completed.contains(day.day)) {
+    await _applySession(day, result, goal);
+  }
+  await _clearMoment();
 }
 
 String _mmss(Duration d) {
@@ -270,10 +283,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
         ),
       ),
     );
-    if (result != null) {
-      await _applySession(day, result, goal);
-      await _clearMoment();
-    }
+    await _applyMomentResult(day, result, goal);
     // Geri gidildiyse sayaç arka planda devam eder, burada yeniden okunur
     await _load();
     _planChanged();
@@ -447,8 +457,9 @@ class _ProgressScreenState extends State<ProgressScreen> {
         : _journey(plan, pal);
 
     return MediaQuery(
-      data: MediaQuery.of(context)
-          .copyWith(textScaler: const TextScaler.linear(1.15)),
+      data: MediaQuery.of(
+        context,
+      ).copyWith(textScaler: const TextScaler.linear(1.15)),
       child: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -476,8 +487,9 @@ class _ProgressScreenState extends State<ProgressScreen> {
               },
               // Diğer sayfaların başlıklarıyla aynı boyutta olsun
               child: MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: TextScaler.noScaling),
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.noScaling),
                 child: Text(
                   context.t.progress,
                   style: Theme.of(context).textTheme.headlineMedium,
@@ -891,8 +903,9 @@ class _DayChipsState extends State<_DayChips> {
           }
         },
         child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context)
-              .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+          behavior: ScrollConfiguration.of(
+            context,
+          ).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
           child: ListView.separated(
             controller: _controller,
             scrollDirection: Axis.horizontal,
@@ -1182,7 +1195,9 @@ class _TodayCard extends StatelessWidget {
                     Row(
                       children: [
                         Icon(
-                          Icons.hourglass_bottom,
+                          _momentPausedAt != null
+                              ? Icons.pause_circle_outline
+                              : Icons.hourglass_bottom,
                           size: 16,
                           color: pal.primary,
                         ),
@@ -1410,7 +1425,9 @@ class _GoalSheetState extends State<_GoalSheet> {
 
   void _change(int by) {
     setState(() {
-      _total = (_total + by).clamp(_GoalSheet.minMin, _GoalSheet.maxMin).toInt();
+      _total = (_total + by)
+          .clamp(_GoalSheet.minMin, _GoalSheet.maxMin)
+          .toInt();
     });
   }
 
@@ -1564,7 +1581,11 @@ class _GoalStepperState extends State<_GoalStepper> {
               child: Center(
                 child: Text(
                   widget.text,
-                  style: _serif(context, 46, color: pal.text).copyWith(height: 1.4),
+                  style: _serif(
+                    context,
+                    46,
+                    color: pal.text,
+                  ).copyWith(height: 1.4),
                 ),
               ),
             ),
@@ -1894,6 +1915,8 @@ class _MomentScreenState extends State<_MomentScreen> {
   MomentSession? _session;
   Timer? _timer;
   bool _finished = false;
+  bool _busy = false; // voorkomt dubbel tikken op Pauze/Hervat
+  bool _checking = false; // voorkomt dubbele eindcontrole
   DateTime? get _pausedAt => _momentPausedAt;
 
   bool get _paused => _pausedAt != null;
@@ -1907,49 +1930,99 @@ class _MomentScreenState extends State<_MomentScreen> {
     return d.isNegative ? Duration.zero : d;
   }
 
-  /// Bij hervatten schuiven we de starttijd op met de pauzeduur.
-Future<void> _shiftStart(Duration by) async {
-  final s = _session;
-  if (s == null) return;
-
-  final moved = s.start.add(by);
-  await MomentRepository.updateMomentStart(moved);
-  _session = MomentSession(s.day, s.minutes, moved);
-}
-
-  Future<void> _togglePause() async {
-    if (_session == null) return;
-    if (_paused) {
-      final by = DateTime.now().difference(_pausedAt!);
-      await _shiftStart(by);
-      await _setPaused(null);
-      if (!mounted) return;
-      setState(() {});
-    } else {
-      await _setPaused(DateTime.now());
-      if (!mounted) return;
-      setState(() {});
-    }
-  }
-
   @override
   void initState() {
     super.initState();
     _session = widget.resume;
     if (_session != null) _startTicker();
+    // Luisteren naar wijzigingen vanaf andere schermen (pauze, hervatten,
+    // starten, afronden) en meteen de laatst opgeslagen stand ophalen.
+    _planTick.addListener(_syncFromStore);
+    _syncFromStore();
+  }
+
+  /// Leest het moment opnieuw uit de opslag, zodat dit scherm precies
+  /// dezelfde start- en pauzetijd gebruikt als alle andere schermen.
+  Future<void> _syncFromStore() async {
+    final s = await _activeMoment();
+    if (!mounted || _finished) return;
+
+    if (s == null || s.day != widget.dayNumber) {
+      if (_session != null) {
+        // Elders afgerond of geannuleerd: dit scherm hoeft niets meer te doen.
+        _timer?.cancel();
+        if (ModalRoute.of(context)?.isCurrent ?? false) {
+          _finished = true;
+          Navigator.of(context).pop(); // zonder resultaat
+        } else {
+          setState(() => _session = null);
+        }
+      }
+      return;
+    }
+
+    final wasIdle = _session == null;
+    setState(() => _session = s);
+    if (wasIdle) _startTicker();
+  }
+
+  /// Bij hervatten schuiven we de starttijd op met de pauzeduur.
+  Future<void> _shiftStart(Duration by) async {
+    final s = _session;
+    if (s == null) return;
+
+    final moved = s.start.add(by);
+    await MomentRepository.updateMomentStart(moved);
+    _session = MomentSession(s.day, s.minutes, moved);
+  }
+
+  Future<void> _togglePause() async {
+    if (_session == null || _busy) return;
+    _busy = true;
+    try {
+      if (_paused) {
+        final by = DateTime.now().difference(_pausedAt!);
+        await _shiftStart(by);
+        await _setPaused(null);
+      } else {
+        await _setPaused(DateTime.now());
+      }
+    } finally {
+      _busy = false;
+    }
+    if (!mounted) return;
+    setState(() {});
+    // Alle andere schermen herladen start- en pauzetijd
+    _planChanged();
   }
 
   void _startTicker() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
-      if (_paused) return;
-      if (_left == Duration.zero) {
-        _complete(widget.minutes);
+      if (!_paused && _left == Duration.zero) {
+        _finishIfReallyDone();
       } else {
+        // Ook tijdens pauze opnieuw tekenen, zodat knop en tekst meelopen
+        // als er op een ander scherm gepauzeerd of hervat is.
         setState(() {});
       }
     });
+  }
+
+  /// Eerst opnieuw lezen: misschien is de starttijd elders verschoven.
+  Future<void> _finishIfReallyDone() async {
+    if (_checking) return;
+    _checking = true;
+    try {
+      await _syncFromStore();
+    } finally {
+      _checking = false;
+    }
+    if (!mounted || _finished) return;
+    if (_session != null && !_paused && _left == Duration.zero) {
+      _complete(widget.minutes);
+    }
   }
 
   Future<void> _begin() async {
@@ -1958,6 +2031,8 @@ Future<void> _shiftStart(Duration by) async {
     if (!mounted) return;
     setState(() => _session = s);
     _startTicker();
+    // Andere schermen laten weten dat het moment loopt
+    _planChanged();
   }
 
   void _complete(int minutes) {
@@ -1987,7 +2062,7 @@ Future<void> _shiftStart(Duration by) async {
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted || _finished) return;
     final st = _session;
     final doneMin = st == null
         ? 0
@@ -1998,6 +2073,7 @@ Future<void> _shiftStart(Duration by) async {
       _complete(doneMin);
       return;
     }
+    _finished = true;
     _timer?.cancel();
     await _clearMoment();
     if (mounted) Navigator.of(context).pop();
@@ -2005,6 +2081,7 @@ Future<void> _shiftStart(Duration by) async {
 
   @override
   void dispose() {
+    _planTick.removeListener(_syncFromStore);
     _timer?.cancel();
     super.dispose();
   }
@@ -2020,8 +2097,9 @@ Future<void> _shiftStart(Duration by) async {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: const TextScaler.linear(1.15)),
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: const TextScaler.linear(1.15)),
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -2306,10 +2384,7 @@ class _TodayActivityState extends State<TodayActivity> {
         ),
       ),
     );
-    if (result != null) {
-      await _applySession(day, result, goal);
-      await _clearMoment();
-    }
+    await _applyMomentResult(day, result, goal);
     await _load();
     _planChanged();
   }
@@ -2500,7 +2575,9 @@ class _TodayActivityState extends State<TodayActivity> {
                       Row(
                         children: [
                           Icon(
-                            Icons.hourglass_bottom,
+                            _momentPausedAt != null
+                                ? Icons.pause_circle_outline
+                                : Icons.hourglass_bottom,
                             size: 16,
                             color: pal.primary,
                           ),
