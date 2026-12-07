@@ -989,8 +989,36 @@ class _ScheduleTile extends StatelessWidget {
               if (isEditing)
                 IconButton(
                   tooltip: 'Delete schedule',
-                  onPressed: () =>
-                      modeScheduleService.deleteSchedule(schedule.id),
+                  onPressed: () async {
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (dialogContext) => AlertDialog(
+                        title: const Text('Delete schedule'),
+                        content: Text(
+                          'Are you sure you want to delete '
+                          '${schedule.name.isNotEmpty ? schedule.name : 'this schedule'}?',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () {
+                              Navigator.pop(dialogContext, false);
+                            },
+                            child: const Text('Cancel'),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              Navigator.pop(dialogContext, true);
+                            },
+                            child: const Text('Delete'),
+                          ),
+                        ],
+                      ),
+                    );
+
+                    if (confirmed == true) {
+                      modeScheduleService.deleteSchedule(schedule.id);
+                    }
+                  },
                   icon: Icon(Icons.delete_outline, color: pal.muted),
                 ),
             ],
