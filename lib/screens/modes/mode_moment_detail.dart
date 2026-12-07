@@ -712,10 +712,19 @@ Future<void> _openScheduleForm(
   }
 }
 
-class _ModeScheduleSection extends StatelessWidget {
+
+class _ModeScheduleSection extends StatefulWidget {
   final ModeId modeId;
 
   const _ModeScheduleSection({required this.modeId});
+
+  @override
+  State<_ModeScheduleSection> createState() =>
+      _ModeScheduleSectionState();
+}
+
+class _ModeScheduleSectionState extends State<_ModeScheduleSection> {
+  bool _isEditing = false;
 
   @override
   Widget build(BuildContext context) {
@@ -728,13 +737,16 @@ class _ModeScheduleSection extends StatelessWidget {
         FocusTimerService.instance,
       ]),
       builder: (context, _) {
-        final schedules = modeScheduleService.schedulesFor(modeId);
+        final schedules =
+            modeScheduleService.schedulesFor(widget.modeId);
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              context.t.plannedMode(context.t.modeName(modeId.value)),
+              context.t.plannedMode(
+                context.t.modeName(widget.modeId.value),
+              ),
               style: _serif(context, 24, color: pal.text),
             ),
             const SizedBox(height: 2),
@@ -769,7 +781,11 @@ class _ModeScheduleSection extends StatelessWidget {
                 Builder(
                   builder: (context) {
                     final occurrenceKey = modeScheduleService
-                        .activeOccurrenceKey(schedule, DateTime.now());
+                        .activeOccurrenceKey(
+                      schedule,
+                      DateTime.now(),
+                    );
+
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: Column(
@@ -778,7 +794,7 @@ class _ModeScheduleSection extends StatelessWidget {
                             schedule: schedule,
                             onTap: () => _openScheduleForm(
                               context,
-                              modeId,
+                              widget.modeId,
                               existingSchedule: schedule,
                             ),
                           ),
@@ -793,10 +809,11 @@ class _ModeScheduleSection extends StatelessWidget {
                   },
                 ),
             if (modeScheduleService.occurrences.any(
-              (occurrence) => occurrence.modeId == modeId,
+              (occurrence) =>
+                  occurrence.modeId == widget.modeId,
             )) ...[
               const SizedBox(height: 22),
-              _ScheduleHistory(modeId: modeId),
+              _ScheduleHistory(modeId: widget.modeId),
             ],
           ],
         );

@@ -39,4 +39,12 @@ class ModeScheduleRepository {
 
     await preferences.setStringList(_schedulesKey, encodedSchedules);
   }
+
+  static Future<void> deleteSchedule(String id) async {
+  final schedules = await loadSchedules();
+
+  schedules.removeWhere((schedule) => schedule.id == id);
+
+  await saveSchedules(schedules);
+}
 }
