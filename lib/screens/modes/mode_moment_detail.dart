@@ -804,6 +804,7 @@ class _ModeScheduleSectionState extends State<_ModeScheduleSection> {
                         children: [
                           _ScheduleTile(
                             schedule: schedule,
+                            isEditing: _isEditing,
                             onTap: () => _openScheduleForm(
                               context,
                               widget.modeId,
@@ -917,8 +918,13 @@ String _occurrenceDate(DateTime date) =>
 class _ScheduleTile extends StatelessWidget {
   final ModeSchedule schedule;
   final VoidCallback onTap;
+  final bool isEditing;
 
-  const _ScheduleTile({required this.schedule, required this.onTap});
+  const _ScheduleTile({
+    required this.schedule,
+    required this.onTap,
+    required this.isEditing,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -980,11 +986,13 @@ class _ScheduleTile extends StatelessWidget {
                   modeScheduleService.setEnabled(schedule.id, enabled);
                 },
               ),
-              IconButton(
-                onPressed: () =>
-                    modeScheduleService.deleteSchedule(schedule.id),
-                icon: Icon(Icons.delete_outline, color: pal.muted),
-              ),
+              if (isEditing)
+                IconButton(
+                  tooltip: 'Delete schedule',
+                  onPressed: () =>
+                      modeScheduleService.deleteSchedule(schedule.id),
+                  icon: Icon(Icons.delete_outline, color: pal.muted),
+                ),
             ],
           ),
         ),
