@@ -712,15 +712,13 @@ Future<void> _openScheduleForm(
   }
 }
 
-
 class _ModeScheduleSection extends StatefulWidget {
   final ModeId modeId;
 
   const _ModeScheduleSection({required this.modeId});
 
   @override
-  State<_ModeScheduleSection> createState() =>
-      _ModeScheduleSectionState();
+  State<_ModeScheduleSection> createState() => _ModeScheduleSectionState();
 }
 
 class _ModeScheduleSectionState extends State<_ModeScheduleSection> {
@@ -737,17 +735,34 @@ class _ModeScheduleSectionState extends State<_ModeScheduleSection> {
         FocusTimerService.instance,
       ]),
       builder: (context, _) {
-        final schedules =
-            modeScheduleService.schedulesFor(widget.modeId);
+        final schedules = modeScheduleService.schedulesFor(widget.modeId);
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              context.t.plannedMode(
-                context.t.modeName(widget.modeId.value),
-              ),
-              style: _serif(context, 24, color: pal.text),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    context.t.plannedMode(
+                      context.t.modeName(widget.modeId.value),
+                    ),
+                    style: _serif(context, 24, color: pal.text),
+                  ),
+                ),
+                IconButton(
+                  tooltip: _isEditing ? 'Done' : 'Edit planned schedules',
+                  onPressed: () {
+                    setState(() {
+                      _isEditing = !_isEditing;
+                    });
+                  },
+                  icon: Icon(
+                    _isEditing ? Icons.check : Icons.edit_outlined,
+                    color: pal.muted,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 2),
             Text(
@@ -781,10 +796,7 @@ class _ModeScheduleSectionState extends State<_ModeScheduleSection> {
                 Builder(
                   builder: (context) {
                     final occurrenceKey = modeScheduleService
-                        .activeOccurrenceKey(
-                      schedule,
-                      DateTime.now(),
-                    );
+                        .activeOccurrenceKey(schedule, DateTime.now());
 
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 10),
@@ -809,8 +821,7 @@ class _ModeScheduleSectionState extends State<_ModeScheduleSection> {
                   },
                 ),
             if (modeScheduleService.occurrences.any(
-              (occurrence) =>
-                  occurrence.modeId == widget.modeId,
+              (occurrence) => occurrence.modeId == widget.modeId,
             )) ...[
               const SizedBox(height: 22),
               _ScheduleHistory(modeId: widget.modeId),
