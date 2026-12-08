@@ -8,22 +8,53 @@ class FocusSession {
   final int seconds;
   final bool completed;
 
+  /// How long the session was meant to be. Null for sessions saved before
+  /// this was tracked, so those cannot be resumed.
+  final int? plannedSeconds;
+
+  /// True once the rest of a stopped session was started again.
+  final bool resumed;
+
   const FocusSession({
     required this.endedAt,
     required this.seconds,
     required this.completed,
+    this.plannedSeconds,
+    this.resumed = false,
   });
+
+  /// Seconds that were still left when the session was stopped.
+  int get remainingSeconds {
+    final planned = plannedSeconds;
+    if (planned == null) return 0;
+    return planned > seconds ? planned - seconds : 0;
+  }
+
+  /// A stopped session can be continued as often as time is left.
+  bool get canResume => !completed && remainingSeconds > 0;
+
+  FocusSession copyWith({bool? resumed}) => FocusSession(
+        endedAt: endedAt,
+        seconds: seconds,
+        completed: completed,
+        plannedSeconds: plannedSeconds,
+        resumed: resumed ?? this.resumed,
+      );
 
   Map<String, Object?> toJson() => {
         'endedAt': endedAt.millisecondsSinceEpoch,
         'seconds': seconds,
         'completed': completed,
+        'plannedSeconds': plannedSeconds,
+        'resumed': resumed,
       };
 
   static FocusSession fromJson(Map<String, Object?> json) => FocusSession(
         endedAt: DateTime.fromMillisecondsSinceEpoch(json['endedAt'] as int),
         seconds: json['seconds'] as int,
         completed: json['completed'] as bool? ?? true,
+        plannedSeconds: json['plannedSeconds'] as int?,
+        resumed: json['resumed'] as bool? ?? false,
       );
 }
 
@@ -58,9 +89,19 @@ class FocusHistoryService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> record({required int seconds, required bool completed}) async {
+  Future<void> record({
+    required int seconds,
+    required bool completed,
+    int? plannedSeconds,
+    FocusSession? replacing,
+  }) async {
     if (seconds <= 0) return;
     await _ready;
+
+    // Continuing a stopped session: its old line is replaced by the new one.
+    if (replacing != null) {
+      _sessions.removeWhere((s) => s.endedAt == replacing.endedAt);
+    }
 
     _sessions.insert(
       0,
@@ -68,6 +109,7 @@ class FocusHistoryService extends ChangeNotifier {
         endedAt: DateTime.now(),
         seconds: seconds,
         completed: completed,
+        plannedSeconds: plannedSeconds,
       ),
     );
     if (_sessions.length > _maxEntries) {
@@ -75,6 +117,33 @@ class FocusHistoryService extends ChangeNotifier {
     }
     notifyListeners();
 
+    await _save();
+  }
+
+  /// Marks a stopped session as continued, so "Resume" is shown only once.
+  Future<void> markResumed(FocusSession session) async {
+    await _ready;
+
+    final index = _sessions.indexWhere((s) => s.endedAt == session.endedAt);
+    if (index == -1) return;
+
+    _sessions[index] = _sessions[index].copyWith(resumed: true);
+    notifyListeners();
+
+    await _save();
+  }
+
+  /// Removes a session from the history (e.g. a stopped one the user will not resume).
+  Future<void> remove(FocusSession session) async {
+    await _ready;
+
+    _sessions.removeWhere((s) => s.endedAt == session.endedAt);
+    notifyListeners();
+
+    await _save();
+  }
+
+  Future<void> _save() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(
       _key,

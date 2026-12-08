@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 
 import '../localization/app_language.dart';
 import '../services/plan_service.dart';
+import '../services/timer_service.dart';
+import '../widgets/busy_notice.dart';
 import '../theme/app_card.dart';
 
 import '../models/moment_session.dart';
@@ -60,6 +62,36 @@ Future<MomentSession?> _activeMoment() async {
     _momentPausedAt = null;
     return null;
   }
+}
+
+/// Asks before wiping the finished plan, then starts again at day 1.
+/// Returns true when a new plan was started.
+Future<bool> _confirmAndRestartPlan(BuildContext context) async {
+  final t = context.t;
+
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(t.startNewPlanTitle),
+      content: Text(t.startNewPlanMessage),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(t.cancel),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(t.start),
+        ),
+      ],
+    ),
+  );
+  if (ok != true) return false;
+
+  await PlanService.reset();
+  await PlanRepository.clearPartialMinutes();
+  await PlanService.markIntroSeen();
+  return true;
 }
 
 Future<void> _setPaused(DateTime? at) async {
@@ -267,6 +299,11 @@ class _ProgressScreenState extends State<ProgressScreen> {
 
   Future<void> _openMoment(PlanData plan, PlanDay day) async {
     final running = _active != null && _active!.day == day.day ? _active : null;
+    // Only one timer at a time: a running mode timer blocks a new daily step.
+    if (running == null && FocusTimerService.instance.timerStarted) {
+      await showBusyNotice(context, message: context.t.timerBusyByMode);
+      return;
+    }
     final goal = plan.minutesFor(day.day);
     final before = await _partialMin(day.day);
     final minutes = running?.minutes ?? (goal - before).clamp(1, goal).toInt();
@@ -515,6 +552,21 @@ class _ProgressScreenState extends State<ProgressScreen> {
           ),
         ),
         const SizedBox(height: 14),
+        if (plan.isOver) ...[
+          _PlanFinishedCard(
+            pal: pal,
+            plan: plan,
+            showLookBack: true,
+            onStartNew: () async {
+              if (!await _confirmAndRestartPlan(context)) return;
+              if (!mounted) return;
+              setState(() => _selected = null);
+              await _load();
+              _planChanged();
+            },
+          ),
+          const SizedBox(height: 22),
+        ],
         _DayChips(
           plan: plan,
           pal: pal,
@@ -637,7 +689,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
         daysAway: d - plan.currentDay,
       );
     }
-    if (d == plan.currentDay) {
+    if (d == plan.currentDay && !plan.isOver) {
       if (done) {
         return _CompleteCard(
           pal: pal,
@@ -1741,6 +1793,100 @@ class _CompleteCard extends StatelessWidget {
   }
 }
 
+/// Shown when the last day of the plan has passed.
+class _PlanFinishedCard extends StatelessWidget {
+  final _Pal pal;
+  final PlanData plan;
+  final bool showLookBack;
+  final VoidCallback onStartNew;
+
+  const _PlanFinishedCard({
+    required this.pal,
+    required this.plan,
+    required this.showLookBack,
+    required this.onStartNew,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t;
+    final totalMinutes = plan.completed.fold<int>(
+      0,
+      (sum, day) => sum + (plan.minutesDone[day] ?? plan.minutesFor(day)),
+    );
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(22, 26, 22, 22),
+      decoration: BoxDecoration(
+        color: pal.card,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 104,
+            height: 104,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: pal.hero, shape: BoxShape.circle),
+            child: Container(
+              width: 68,
+              height: 68,
+              decoration: BoxDecoration(
+                color: pal.primary,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.emoji_events_outlined,
+                size: 32,
+                color: pal.onPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            t.planCompleteTitle.toUpperCase(),
+            style: _sans(
+              context,
+              10,
+              color: pal.primary,
+              w: FontWeight.w700,
+              ls: 1,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            t.daysCompleted(plan.completed.length, plan.total),
+            textAlign: TextAlign.center,
+            style: _serif(context, 28, color: pal.text),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            t.totalPhoneFree(totalMinutes),
+            textAlign: TextAlign.center,
+            style: _sans(context, 12, color: pal.muted, h: 1.5),
+          ),
+          if (showLookBack) ...[
+            const SizedBox(height: 6),
+            Text(
+              t.planCompleteHint,
+              textAlign: TextAlign.center,
+              style: _sans(context, 12, color: pal.muted, h: 1.5),
+            ),
+          ],
+          const SizedBox(height: 20),
+          _PrimaryButton(
+            pal: pal,
+            label: t.startNewPlan,
+            icon: Icons.refresh_rounded,
+            onTap: onStartNew,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _FutureCard extends StatelessWidget {
   final PlanDay day;
   final int minutes, daysAway;
@@ -2368,6 +2514,11 @@ class _TodayActivityState extends State<TodayActivity> {
 
   Future<void> _openMoment(PlanData plan, PlanDay day) async {
     final running = _active != null && _active!.day == day.day ? _active : null;
+    // Only one timer at a time: a running mode timer blocks a new daily step.
+    if (running == null && FocusTimerService.instance.timerStarted) {
+      await showBusyNotice(context, message: context.t.timerBusyByMode);
+      return;
+    }
     final goal = plan.minutesFor(day.day);
     final before = await _partialMin(day.day);
     final minutes = running?.minutes ?? (goal - before).clamp(1, goal).toInt();
@@ -2418,6 +2569,22 @@ class _TodayActivityState extends State<TodayActivity> {
       );
     }
     final pal = _Pal.of(context);
+
+    // After the last day there is no challenge left: show the finish card.
+    if (plan.isOver) {
+      return _PlanFinishedCard(
+        pal: pal,
+        plan: plan,
+        showLookBack: false,
+        onStartNew: () async {
+          if (!await _confirmAndRestartPlan(context)) return;
+          if (!mounted) return;
+          await _load();
+          _planChanged();
+        },
+      );
+    }
+
     final d = plan.currentDay.clamp(1, plan.total);
     final day = plan.days[d - 1];
     final done = plan.completed.contains(d);

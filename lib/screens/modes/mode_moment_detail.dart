@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rest_for_more/localization/app_language.dart';
 import 'package:rest_for_more/models/mode_schedule.dart';
@@ -10,6 +11,9 @@ import 'package:rest_for_more/services/focus_history_service.dart';
 import 'package:rest_for_more/services/timer_service.dart';
 import 'package:rest_for_more/controllers/time_format_controller.dart';
 import 'package:rest_for_more/controllers/week_start_controller.dart';
+import 'package:rest_for_more/widgets/busy_notice.dart';
+import 'package:rest_for_more/widgets/cooldown_dialog.dart';
+import 'package:rest_for_more/services/plan_service.dart';
 
 // Lettertypen komen uit het app-thema, zodat deze pagina er hetzelfde uitziet
 // als de andere pagina's.
@@ -218,7 +222,21 @@ class _TimerCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final timer = FocusTimerService.instance;
 
-    if (timer.timerStarted) return const _ActiveTimerCard();
+    if (timer.timerStarted) {
+      final running = timer.activeModeId;
+
+      if (running == null || running == modeId) return const _ActiveTimerCard();
+
+      // Another mode owns the timer: say so, and still allow planning this one.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _OtherModeRunningCard(runningMode: running),
+          const SizedBox(height: 36),
+          _ModeScheduleSection(modeId: modeId),
+        ],
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -235,6 +253,65 @@ class _TimerCard extends StatelessWidget {
   }
 }
 
+class _OtherModeRunningCard extends StatelessWidget {
+  final ModeId runningMode;
+
+  const _OtherModeRunningCard({required this.runningMode});
+
+  @override
+  Widget build(BuildContext context) {
+    final timer = FocusTimerService.instance;
+    final pal = _Pal.of(context);
+    final t = context.t;
+    final name = t.modeName(runningMode.value);
+
+    return ListenableBuilder(
+      listenable: timer,
+      builder: (context, _) {
+        return Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
+              decoration: BoxDecoration(
+                color: pal.hero,
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Column(
+                children: [
+                  Icon(Icons.timer_outlined, size: 26, color: pal.primary),
+                  const SizedBox(height: 10),
+                  Text(
+                    t.modeIsRunning(name),
+                    textAlign: TextAlign.center,
+                    style: _serif(context, 24, color: pal.text),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    timer.isPaused ? t.pause : _clockText(timer.remaining),
+                    style: _serif(context, 40, color: pal.primary),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    t.oneModeAtATime,
+                    textAlign: TextAlign.center,
+                    style: _sans(context, 13, color: pal.muted, h: 1.4),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            _PillButton(
+              label: t.goToMode(name),
+              onTap: () => context.go('/modes/${runningMode.value}'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _InactiveTimerCard extends StatefulWidget {
   final ModeId modeId;
   const _InactiveTimerCard({required this.modeId});
@@ -244,7 +321,33 @@ class _InactiveTimerCard extends StatefulWidget {
 }
 
 class _InactiveTimerCardState extends State<_InactiveTimerCard> {
+  static const _hintPrefsKey = 'timer_scroll_hint_seen';
+
   final timer = FocusTimerService.instance;
+
+  // Hidden until the saved value is read, so it does not flash for people
+  // who already know that the numbers can be scrolled.
+  bool _hintSeen = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHint();
+  }
+
+  Future<void> _loadHint() async {
+    final prefs = await SharedPreferences.getInstance();
+    final seen = prefs.getBool(_hintPrefsKey) ?? false;
+    if (!mounted) return;
+    setState(() => _hintSeen = seen);
+  }
+
+  Future<void> _markHintSeen() async {
+    if (_hintSeen) return;
+    setState(() => _hintSeen = true);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_hintPrefsKey, true);
+  }
 
   int get _h => timer.selectedHours;
   int get _m => timer.selectedMinutes;
@@ -256,7 +359,7 @@ class _InactiveTimerCardState extends State<_InactiveTimerCard> {
     timer.setDuration(hours: h, minutes: m, seconds: s);
   }
 
-  void _start() {
+  Future<void> _start() async {
     if (_total == 0) {
       final messenger = ScaffoldMessenger.of(context);
       messenger.hideCurrentSnackBar();
@@ -265,7 +368,20 @@ class _InactiveTimerCardState extends State<_InactiveTimerCard> {
       );
       return;
     }
-    timer.startTimer();
+
+    // Only one timer at a time: a running daily step blocks a mode timer.
+    var momentRunning = false;
+    try {
+      momentRunning = await PlanService.activeMoment() != null;
+    } catch (_) {}
+    if (!mounted) return;
+    if (momentRunning) {
+      await showBusyNotice(context, message: context.t.timerBusyByMoment);
+      return;
+    }
+
+    _rememberUsedDuration(_total);
+    timer.startTimer(modeId: widget.modeId);
   }
 
   @override
@@ -300,6 +416,7 @@ class _InactiveTimerCardState extends State<_InactiveTimerCard> {
                     max: 23,
                     label: t.hours.toLowerCase(),
                     onChanged: (v) => _set(v, _m, _s),
+                    onScrolled: _markHintSeen,
                   ),
                   const _Colon(),
                   _TimeStepper(
@@ -307,6 +424,7 @@ class _InactiveTimerCardState extends State<_InactiveTimerCard> {
                     max: 59,
                     label: t.minutesLabel.toLowerCase(),
                     onChanged: (v) => _set(_h, v, _s),
+                    onScrolled: _markHintSeen,
                   ),
                   const _Colon(),
                   _TimeStepper(
@@ -314,9 +432,14 @@ class _InactiveTimerCardState extends State<_InactiveTimerCard> {
                     max: 59,
                     label: t.seconds.toLowerCase(),
                     onChanged: (v) => _set(_h, _m, v),
+                    onScrolled: _markHintSeen,
                   ),
                 ],
               ),
+              if (!_hintSeen) ...[
+                const SizedBox(height: 10),
+                _ScrollHint(text: t.swipeToSetTime),
+              ],
               const SizedBox(height: 14),
               _TimerPresets(
                 currentSeconds: _total,
@@ -339,6 +462,32 @@ class _InactiveTimerCardState extends State<_InactiveTimerCard> {
   }
 }
 
+class _ScrollHint extends StatelessWidget {
+  final String text;
+
+  const _ScrollHint({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = _Pal.of(context);
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(Icons.swap_vert_rounded, size: 18, color: pal.muted),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            text,
+            textAlign: TextAlign.center,
+            style: _sans(context, 12, color: pal.muted),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _Colon extends StatelessWidget {
   const _Colon();
 
@@ -353,7 +502,7 @@ class _Colon extends StatelessWidget {
 }
 
 /// Getal met pijltjes erboven en eronder. Tikken op een pijltje of
-/// omhoog/omlaag slepen op het getal verandert de waarde.
+/// omhoog/omlaag scrollen op het getal verandert de waarde.
 class _TimeStepper extends StatefulWidget {
   final int value;
   final int max;
@@ -361,12 +510,16 @@ class _TimeStepper extends StatefulWidget {
   final ValueChanged<int> onChanged;
   final String Function(int)? format;
 
+  /// Called when the number was changed by dragging on it.
+  final VoidCallback? onScrolled;
+
   const _TimeStepper({
     required this.value,
     required this.max,
     required this.label,
     required this.onChanged,
     this.format,
+    this.onScrolled,
   });
 
   @override
@@ -442,7 +595,14 @@ class _TimeStepperState extends State<_TimeStepper> {
             height: 156,
             child: Stack(
               children: [
-                CupertinoPicker(
+                NotificationListener<ScrollStartNotification>(
+                  onNotification: (notification) {
+                    if (notification.dragDetails != null) {
+                      widget.onScrolled?.call();
+                    }
+                    return false;
+                  },
+                  child: CupertinoPicker(
                   scrollController: _controller,
                   itemExtent: 52,
                   looping: true,
@@ -468,6 +628,7 @@ class _TimeStepperState extends State<_TimeStepper> {
                     _lastPickerValue = _wrap(index);
                     widget.onChanged(_lastPickerValue!);
                   },
+                  ),
                 ),
                 Positioned(
                   left: 4,
@@ -516,11 +677,33 @@ class _TimerPresets extends StatefulWidget {
   State<_TimerPresets> createState() => _TimerPresetsState();
 }
 
-class _TimerPresetsState extends State<_TimerPresets> {
-  static const _prefsKey = 'timer_custom_presets';
-  static const _builtIn = [300, 600, 1200, 1800]; // 5, 10, 20 en 30 minuten
+const _presetsPrefsKey = 'timer_custom_presets';
+const _builtInPresets = [600, 1200, 1800]; // fixed: 10, 20 and 30 minutes
+const _maxCustomPresets = 3; // 3 fixed + 3 used = 6 presets at most
 
-  List<int> _custom = [];
+/// Remembers a time that was started, so it shows up next to the fixed 10, 20
+/// and 30 minute presets. Only the 3 most recent are kept: a new time pushes
+/// out the oldest one.
+Future<void> _rememberUsedDuration(int seconds) async {
+  if (seconds <= 0 || _builtInPresets.contains(seconds)) return;
+
+  final prefs = await SharedPreferences.getInstance();
+  final saved = (prefs.getStringList(_presetsPrefsKey) ?? const <String>[])
+      .map(int.tryParse)
+      .whereType<int>()
+      .where((s) => s > 0 && s != seconds)
+      .toList();
+
+  saved.insert(0, seconds);
+
+  await prefs.setStringList(
+    _presetsPrefsKey,
+    saved.take(_maxCustomPresets).map((s) => s.toString()).toList(),
+  );
+}
+
+class _TimerPresetsState extends State<_TimerPresets> {
+  List<int> _custom = []; // most recently used first
 
   @override
   void initState() {
@@ -530,10 +713,11 @@ class _TimerPresetsState extends State<_TimerPresets> {
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
-    final saved = (prefs.getStringList(_prefsKey) ?? const <String>[])
+    final saved = (prefs.getStringList(_presetsPrefsKey) ?? const <String>[])
         .map(int.tryParse)
         .whereType<int>()
-        .where((s) => s > 0)
+        .where((s) => s > 0 && !_builtInPresets.contains(s))
+        .take(_maxCustomPresets)
         .toList();
     if (!mounted) return;
     setState(() => _custom = saved);
@@ -542,7 +726,7 @@ class _TimerPresetsState extends State<_TimerPresets> {
   Future<void> _persist() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(
-      _prefsKey,
+      _presetsPrefsKey,
       _custom.map((s) => s.toString()).toList(),
     );
   }
@@ -582,13 +766,13 @@ class _TimerPresetsState extends State<_TimerPresets> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final seconds in _builtIn)
+            for (final seconds in _builtInPresets)
               _PresetChip(
                 label: _presetLabel(seconds),
                 selected: current == seconds,
                 onTap: () => widget.onApply(seconds),
               ),
-            for (final seconds in _custom)
+            for (final seconds in ([..._custom]..sort()))
               _PresetChip(
                 label: _presetLabel(seconds),
                 selected: current == seconds,
@@ -2062,6 +2246,26 @@ bool _sameWeekdays(List<int> weekdays, List<int> expected) {
   return true;
 }
 
+/// Stopping a running timer takes a deliberate choice: the stop button in the
+/// dialog unlocks after a few seconds.
+Future<void> _confirmStop(
+  BuildContext context,
+  FocusTimerService timer,
+) async {
+  final t = context.t;
+
+  final stop = await showCooldownConfirm(
+    context,
+    title: t.stopSessionTitle,
+    message: t.stopSessionMessage(timer.elapsed.inMinutes),
+    keepLabel: t.keepGoing,
+    stopCountdownLabel: t.stopIn,
+    stopLabel: t.stop,
+  );
+
+  if (stop == true && !timer.hasEnded) timer.cancelTimer();
+}
+
 class _ActiveTimerCard extends StatelessWidget {
   const _ActiveTimerCard();
 
@@ -2076,9 +2280,10 @@ class _ActiveTimerCard extends StatelessWidget {
         final t = context.t;
 
         final totalMs = timer.selectedDuration.inMilliseconds;
-        final progress = totalMs == 0
-            ? 0.0
-            : timer.remaining.inMilliseconds / totalMs;
+        // A full ring when finished, so it matches the check mark.
+        final progress = timer.hasEnded
+            ? 1.0
+            : (totalMs == 0 ? 0.0 : timer.remaining.inMilliseconds / totalMs);
 
         return SizedBox(
           width: double.infinity,
@@ -2098,10 +2303,14 @@ class _ActiveTimerCard extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          timer.hasEnded ? t.done : _clockText(timer.remaining),
-                          style: _serif(context, 54, color: pal.text),
-                        ),
+                        // When the time is up the countdown turns into a check mark.
+                        if (timer.hasEnded)
+                          Icon(Icons.check_rounded, size: 96, color: pal.primary)
+                        else
+                          Text(
+                            _clockText(timer.remaining),
+                            style: _serif(context, 54, color: pal.text),
+                          ),
                         if (!timer.hasEnded) ...[
                           const SizedBox(height: 6),
                           Text(
@@ -2130,7 +2339,7 @@ class _ActiveTimerCard extends StatelessWidget {
                       child: _PillButton(
                         label: t.cancel,
                         filled: false,
-                        onTap: timer.cancelTimer,
+                        onTap: () => _confirmStop(context, timer),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -2259,6 +2468,112 @@ class _FocusHistorySection extends StatelessWidget {
     return '$seconds sec';
   }
 
+  /// Starts the part that was left when the session was stopped early.
+  void _resume(FocusSession session) {
+    final timer = FocusTimerService.instance;
+    if (timer.timerStarted) return;
+
+    timer.startWithDuration(
+      Duration(seconds: session.remainingSeconds),
+      modeId: ModeId.focus,
+      continuing: session,
+    );
+  }
+
+  /// Deleting needs a 5 second wait, so it is never an accidental tap.
+  Future<void> _confirmDelete(BuildContext context, FocusSession session) async {
+    final ok = await showCooldownConfirm(
+      context,
+      title: 'Delete this session?',
+      message: 'This stopped session will be removed from your history.',
+      keepLabel: 'Keep it',
+      stopCountdownLabel: (seconds) => 'Delete in $seconds',
+      stopLabel: 'Delete',
+    );
+    if (ok == true) await focusHistoryService.remove(session);
+  }
+
+  /// One history line: time and date on the left, one small icon button per
+  /// action on the right. Stopped sessions get a thin progress bar.
+  Widget _row(BuildContext context, _Pal pal, FocusSession session) {
+    final planned = session.plannedSeconds;
+    final stopped = !session.completed;
+    // A session that was already continued is finished business: no bar,
+    // no "time left", just a small note.
+    final showBar = stopped && !session.resumed && planned != null && planned > 0;
+    final left = session.resumed
+        ? ' · resumed'
+        : (session.remainingSeconds > 0
+              ? ' · ${context.t.timeLeftShort(_length(session.remainingSeconds))}'
+              : '');
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text.rich(
+                  TextSpan(
+                    text: _length(session.seconds),
+                    style: _serif(context, 20, color: pal.text),
+                    children: [
+                      if (stopped && planned != null)
+                        TextSpan(
+                          text: ' of ${_length(planned)}',
+                          style: _sans(context, 13, color: pal.muted),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  stopped
+                      ? '${_when(session.endedAt)}$left'
+                      : _when(session.endedAt),
+                  style: _sans(context, 12, color: pal.muted),
+                ),
+                if (showBar) ...[
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                      value: (session.seconds / planned).clamp(0.0, 1.0),
+                      minHeight: 3,
+                      color: pal.primary,
+                      backgroundColor: pal.line,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 14),
+          if (!stopped)
+            Icon(Icons.check_circle_outline, size: 22, color: pal.primary)
+          else ...[
+            if (session.canResume) ...[
+              _RoundIconButton(
+                icon: Icons.play_arrow_rounded,
+                tooltip: context.t.resume,
+                filled: true,
+                onTap: () => _resume(session),
+              ),
+              const SizedBox(width: 8),
+            ],
+            _RoundIconButton(
+              icon: Icons.delete_outline,
+              tooltip: 'Delete',
+              onTap: () => _confirmDelete(context, session),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pal = _Pal.of(context);
@@ -2321,54 +2636,7 @@ class _FocusHistorySection extends StatelessWidget {
                           endIndent: 18,
                           color: pal.line,
                         ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 14,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _length(items[i].seconds),
-                                    style: _serif(context, 22, color: pal.text),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    _when(items[i].endedAt),
-                                    style: _sans(context, 12, color: pal.muted),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Icon(
-                              items[i].completed
-                                  ? Icons.check
-                                  : Icons.timelapse,
-                              size: 18,
-                              color: items[i].completed
-                                  ? pal.primary
-                                  : pal.muted,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              items[i].completed
-                                  ? 'Completed'
-                                  : 'Stopped early',
-                              style: _sans(
-                                context,
-                                12,
-                                color: items[i].completed
-                                    ? pal.primary
-                                    : pal.muted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      _row(context, pal, items[i]),
                     ],
                   ],
                 ),
@@ -2376,6 +2644,47 @@ class _FocusHistorySection extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _RoundIconButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final bool filled;
+  final VoidCallback onTap;
+
+  const _RoundIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.filled = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = _Pal.of(context);
+
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: filled ? pal.primary : Colors.transparent,
+            border: filled ? null : Border.all(color: pal.line),
+          ),
+          child: Icon(
+            icon,
+            size: 20,
+            color: filled ? pal.onPrimary : pal.muted,
+          ),
+        ),
+      ),
     );
   }
 }
