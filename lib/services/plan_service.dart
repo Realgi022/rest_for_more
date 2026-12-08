@@ -80,6 +80,8 @@ class PlanService {
         ? 1
         : (elapsed + 1 > total ? total : elapsed + 1);
 
+    final isOver = elapsed + 1 > total;
+
     final completed = (await PlanRepository.loadCompleted())
         .map(int.parse)
         .toSet();
@@ -105,6 +107,7 @@ class PlanService {
       interests: interests,
       goalOverrides: goalOverrides,
       minutesDone: minutesDone,
+      isOver: isOver,
     );
   }
 

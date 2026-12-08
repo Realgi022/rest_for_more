@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../models/mode_schedule.dart' show ModeId;
 import 'focus_history_service.dart';
 import 'notification_service.dart';
 
@@ -24,7 +25,19 @@ class FocusTimerService extends ChangeNotifier {
   bool isPaused = false;
   bool hasEnded = false;
 
+  /// The mode that started the running timer (null for older sessions).
+  ModeId? activeModeId;
+
+  /// Set when a stopped session is being continued: the progress is added to
+  /// that session instead of creating a second history line.
+  FocusSession? _continuing;
+
   bool get timerStarted => isRunning || isPaused;
+
+  Duration get elapsed {
+    final done = selectedDuration - remaining;
+    return done.isNegative ? Duration.zero : done;
+  }
 
   Duration get selectedDuration {
     return Duration(
@@ -61,22 +74,31 @@ class FocusTimerService extends ChangeNotifier {
     notifyListeners();
   }
 
-  void startTimer() {
+  void startTimer({ModeId? modeId}) {
     final duration = selectedDuration;
 
     if (duration <= Duration.zero) {
       return;
     }
 
+    activeModeId = modeId;
+    _continuing = null;
     remaining = duration;
 
     _startCountdown();
   }
 
-  void startWithDuration(Duration duration) {
+  void startWithDuration(
+    Duration duration, {
+    ModeId? modeId,
+    FocusSession? continuing,
+  }) {
     if (duration <= Duration.zero) {
       return;
     }
+
+    activeModeId = modeId;
+    _continuing = continuing;
 
     selectedHours = duration.inHours;
     selectedMinutes = duration.inMinutes.remainder(60);
@@ -146,10 +168,15 @@ class FocusTimerService extends ChangeNotifier {
 
   Future<void> finishTimer() async {
     if (!hasEnded) {
+      final before = _continuing;
+      final planned = before?.plannedSeconds ?? selectedDuration.inSeconds;
       focusHistoryService.record(
-        seconds: selectedDuration.inSeconds,
+        seconds: planned,
         completed: true,
+        plannedSeconds: planned,
+        replacing: before,
       );
+      _continuing = null;
     }
 
     _timer?.cancel();
@@ -167,21 +194,36 @@ class FocusTimerService extends ChangeNotifier {
     isRunning = false;
     isPaused = false;
     hasEnded = false;
+    activeModeId = null;
 
     notifyListeners();
   }
 
   void cancelTimer() {
-    // Vroegtijdig stoppen: alleen opslaan als er minstens een minuut was.
+    // Stopped early: keep it in the history (ignore accidental taps < 5 sec).
+    // A continued session gets the new minutes added to its own line.
     if (timerStarted && !hasEnded) {
-      final elapsed = selectedDuration - remaining;
-      if (elapsed.inSeconds >= 60) {
+      final done = elapsed;
+      final before = _continuing;
+
+      if (before != null) {
+        if (done.inSeconds >= 1) {
+          focusHistoryService.record(
+            seconds: before.seconds + done.inSeconds,
+            completed: false,
+            plannedSeconds: before.plannedSeconds,
+            replacing: before,
+          );
+        }
+      } else if (done.inSeconds >= 5) {
         focusHistoryService.record(
-          seconds: elapsed.inSeconds,
+          seconds: done.inSeconds,
           completed: false,
+          plannedSeconds: selectedDuration.inSeconds,
         );
       }
     }
+    _continuing = null;
 
     unawaited(NotificationService.cancelTimerCompletion());
     _timer?.cancel();
@@ -192,6 +234,7 @@ class FocusTimerService extends ChangeNotifier {
     isRunning = false;
     isPaused = false;
     hasEnded = false;
+    activeModeId = null;
 
     notifyListeners();
   }

@@ -320,6 +320,62 @@ class AppStrings {
   String get pause => _nl ? 'Pauzeren' : 'Pause';
   String get resume => _nl ? 'Hervatten' : 'Resume';
   String get stop => _nl ? 'Stoppen' : 'Stop';
+
+  // Stopping a timer (with a short cooldown)
+  String get stopSessionTitle =>
+      _nl ? 'Deze sessie stoppen?' : 'Stop this session?';
+  String stopSessionMessage(int minutes) {
+    if (minutes < 1) {
+      return _nl
+          ? 'Als je nu stopt, eindigt deze sessie.'
+          : 'Stopping now ends this session.';
+    }
+    return _nl
+        ? 'Je hebt $minutes min gefocust. Als je nu stopt, wordt dit opgeslagen als eerder gestopt.'
+        : "You've focused for $minutes min. Stopping now saves it as stopped early.";
+  }
+
+  String get keepGoing => _nl ? 'Doorgaan' : 'Keep going';
+  String stopIn(int seconds) => _nl ? 'Stop over $seconds' : 'Stop in $seconds';
+
+  // Timer duration hint
+  String get swipeToSetTime => _nl
+      ? 'Veeg omhoog of omlaag over de cijfers om de tijd in te stellen'
+      : 'Swipe up or down on the numbers to set the time';
+
+  // Another mode is already running
+  String modeIsRunning(String mode) => _nl ? '$mode loopt' : '$mode is running';
+  String get oneModeAtATime => _nl
+      ? 'Er kan maar één mode tegelijk lopen. Rond deze af of stop hem voordat je een andere start.'
+      : 'Only one mode can run at a time. Finish or stop it before starting another one.';
+  String goToMode(String mode) => _nl ? 'Ga naar $mode' : 'Go to $mode';
+  String get anotherModeRunning =>
+      _nl ? 'Een andere mode loopt' : 'Another mode is running';
+  String timeLeftShort(String time) => _nl ? 'nog $time' : '$time left';
+  String get timerBusyTitle =>
+      _nl ? 'Er loopt al een timer' : 'A timer is already running';
+  String get timerBusyByMode => _nl
+      ? 'Er loopt een mode-timer. Rond die af of annuleer hem voordat je je dagelijkse stap start.'
+      : 'A mode timer is running. Finish or cancel it before starting your daily step.';
+  String get timerBusyByMoment => _nl
+      ? 'Je dagelijkse stap is bezig. Rond die af of annuleer hem voordat je een timer start.'
+      : 'Your daily step is in progress. Finish or cancel it before starting a timer.';
+  String get gotIt => _nl ? 'Begrepen' : 'Got it';
+
+  // End of the plan
+  String get planCompleteTitle => _nl ? 'Plan voltooid' : 'Plan complete';
+  String totalPhoneFree(int minutes) => _nl
+      ? 'Je was in totaal $minutes minuten telefoonvrij.'
+      : 'You spent $minutes minutes phone-free in total.';
+  String get planCompleteHint => _nl
+      ? 'Je kunt hieronder nog terugkijken op je dagen.'
+      : 'You can still look back at your days below.';
+  String get startNewPlan => _nl ? 'Begin een nieuw plan' : 'Start a new plan';
+  String get startNewPlanTitle =>
+      _nl ? 'Een nieuw plan beginnen?' : 'Start a new plan?';
+  String get startNewPlanMessage => _nl
+      ? 'Je huidige plan en voortgang worden gewist. Je antwoorden van het begin blijven bewaard.'
+      : 'Your current plan and its progress will be cleared. Your answers from the start stay the same.';
   String get activeTimer => _nl ? 'Actieve timer' : 'Active timer';
   String get activeTimerDescription => _nl
       ? 'Toont de timer die momenteel loopt'

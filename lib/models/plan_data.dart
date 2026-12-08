@@ -9,6 +9,9 @@
     final List<String> interests; // onboarding'de seçilen ilgi alanları
     final Map<int, int> goalOverrides; // gün -> kullanıcının seçtiği dakika
     final Map<int, int> minutesDone; // gün -> tamamlanan dakika
+
+    /// True once the last day of the plan has passed.
+    final bool isOver;
     const PlanData(
       this.days,
       this.timeOfDay,
@@ -19,6 +22,7 @@
       this.interests = const [],
       this.goalOverrides = const {},
       this.minutesDone = const {},
+      this.isOver = false,
     });
 
     PlanDay get today => days[currentDay - 1];
