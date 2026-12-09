@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'timer_service.dart';
+
 import 'package:flutter/material.dart';
 
 import '../models/mode_schedule.dart';
@@ -17,6 +19,50 @@ typedef ModeScheduleActivator = FutureOr<void> Function(
 );
 
 class ModeScheduleService extends ChangeNotifier {
+  ModeScheduleService() {
+    FocusTimerService.instance.addListener(_onTimerChanged);
+  }
+
+  String? _runningOccurrenceKey;
+  String? get runningOccurrenceKey => _runningOccurrenceKey;
+  ModeScheduleOccurrence? get runningOccurrence => _runningOccurrenceKey == null
+      ? null
+      : occurrenceFor(_runningOccurrenceKey!);
+
+  void attachTimer(String key) {
+    FocusTimerService.instance.removeListener(_onTimerChanged);
+    FocusTimerService.instance.addListener(_onTimerChanged);
+    _runningOccurrenceKey = key;
+    notifyListeners();
+  }
+
+  void _onTimerChanged() {
+    final key = _runningOccurrenceKey;
+    if (key == null) return;
+    final timer = FocusTimerService.instance;
+    if (!timer.hasEnded && timer.timerStarted) return;
+    final index = _occurrences.indexWhere((item) => item.key == key);
+    if (index != -1) {
+      _occurrences[index] = _occurrences[index].copyWith(
+        status: timer.hasEnded ? 'completed' : 'cancelled',
+        completedAt: timer.hasEnded ? DateTime.now() : null,
+        clearCompletedAt: !timer.hasEnded,
+      );
+      unawaited(_saveOccurrences());
+    }
+    _runningOccurrenceKey = null;
+    notifyListeners();
+  }
+
+  List<ModeScheduleOccurrence> completedOn(DateTime day) {
+    return _occurrences.where((item) {
+      final finished = item.completedAt?.toLocal();
+      return item.status == 'completed' &&
+          finished != null &&
+          DateUtils.isSameDay(finished, day);
+    }).toList()..sort((a, b) => b.completedAt!.compareTo(a.completedAt!));
+  }
+
   static const maxSchedulesPerMode = 10;
   static const maxTasksPerSchedule = 20;
   static const maxStoredOccurrences = 100;
@@ -63,7 +109,13 @@ class ModeScheduleService extends ChangeNotifier {
     _occurrences
       ..clear()
       ..addAll(
-        (await ModeTaskCompletionRepository.load()).take(maxStoredOccurrences),
+        (await ModeTaskCompletionRepository.load())
+            .take(maxStoredOccurrences)
+            .map(
+              (item) => item.status == 'active'
+                  ? item.copyWith(status: 'interrupted')
+                  : item,
+            ),
       );
 
     notifyListeners();
@@ -164,14 +216,11 @@ class ModeScheduleService extends ChangeNotifier {
     final occurrence = _occurrences[index];
     final tasks = {...occurrence.completedTaskIds};
     completed ? tasks.add(taskId) : tasks.remove(taskId);
-    final allTasksCompleted =
-        occurrence.tasks.isNotEmpty &&
-        occurrence.tasks.every((task) => tasks.contains(task.id));
-    _occurrences[index] = occurrence.copyWith(
-      completedTaskIds: tasks,
-      completedAt: allTasksCompleted ? DateTime.now() : null,
-      clearCompletedAt: !allTasksCompleted,
-    );
+    if (occurrence.status != 'active' ||
+        !occurrence.tasks.any((task) => task.id == taskId)) {
+      return;
+    }
+    _occurrences[index] = occurrence.copyWith(completedTaskIds: tasks);
     await _saveOccurrences();
     notifyListeners();
   }
@@ -223,17 +272,6 @@ class ModeScheduleService extends ChangeNotifier {
 
   Future<void> _checkSchedules() async {
     final now = DateTime.now();
-    var occurrencesChanged = false;
-
-    for (var index = 0; index < _occurrences.length; index++) {
-      final occurrence = _occurrences[index];
-      if (occurrence.completedAt == null && !now.isBefore(occurrence.endedAt)) {
-        _occurrences[index] = occurrence.copyWith(completedAt: now);
-        occurrencesChanged = true;
-      }
-    }
-    if (occurrencesChanged) await _saveOccurrences();
-
     for (final schedule in _schedules) {
       final activator = _activators[schedule.modeId];
 
@@ -248,7 +286,11 @@ class ModeScheduleService extends ChangeNotifier {
       if (_activatedWindowKeys[schedule.id] == windowKey) continue;
 
       _activatedWindowKeys[schedule.id] = windowKey;
-      ensureOccurrence(schedule, window.start, window.end);
+      // A missed window must not become a completed session while another timer runs.
+      if (FocusTimerService.instance.timerStarted) continue;
+      final occurrence = ensureOccurrence(schedule, window.start, window.end)!;
+      if (occurrence.status != 'active') continue;
+      attachTimer(occurrence.key);
       await activator(schedule, window.end.difference(now));
     }
   }
@@ -372,6 +414,7 @@ class ModeScheduleService extends ChangeNotifier {
   @override
   void dispose() {
     stopRunner();
+    FocusTimerService.instance.removeListener(_onTimerChanged);
     super.dispose();
   }
 }

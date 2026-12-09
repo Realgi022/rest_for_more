@@ -41,9 +41,9 @@ TextStyle _sans(
 }
 
 /// Zelfde kleuren als de Today- en Progress-pagina.
-class _Pal {
+class ModePalette {
   final Color card, hero, primary, onPrimary, text, muted, line;
-  const _Pal(
+  const ModePalette(
     this.card,
     this.hero,
     this.primary,
@@ -53,29 +53,29 @@ class _Pal {
     this.line,
   );
 
-  static _Pal of(BuildContext context) {
+  static ModePalette of(BuildContext context) {
     final theme = Theme.of(context);
     if (theme.brightness == Brightness.dark) {
       final bg = theme.scaffoldBackgroundColor;
       Color lift(double a) =>
           Color.alphaBlend(Colors.white.withValues(alpha: a), bg);
-      return _Pal(
+      return ModePalette(
         lift(0.10),
         lift(0.17),
         const Color(0xFFD8B79B),
         const Color(0xFF2A1F19),
         const Color(0xFFF3EDE4),
-        const Color(0xFFBDA999),
+        const Color(0xFFEBE6DA),
         lift(0.26),
       );
     }
-    return const _Pal(
+    return const ModePalette(
       Color(0xFFEBE6DA),
       Color(0xFFF4F0E7),
       Color(0xFF7B563D),
       Colors.white,
       Color(0xFF4E3B31),
-      Color(0xFF8E7B6C),
+      Color(0xFF796759),
       Color(0xFFD9D0BF),
     );
   }
@@ -100,7 +100,7 @@ class _PillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = _Pal.of(context);
+    final pal = ModePalette.of(context);
     final textStyle = _sans(
       context,
       14,
@@ -261,7 +261,7 @@ class _OtherModeRunningCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final timer = FocusTimerService.instance;
-    final pal = _Pal.of(context);
+    final pal = ModePalette.of(context);
     final t = context.t;
     final name = t.modeName(runningMode.value);
 
@@ -393,7 +393,7 @@ class _InactiveTimerCardState extends State<_InactiveTimerCard> {
   }
 
   Widget _buildCard(BuildContext context) {
-    final pal = _Pal.of(context);
+    final pal = ModePalette.of(context);
     final t = context.t;
 
     return Column(
@@ -455,7 +455,7 @@ class _InactiveTimerCardState extends State<_InactiveTimerCard> {
         _PillButton(
           label: t.planMode(t.modeName(widget.modeId.value)),
           filled: false,
-          onTap: () => _openScheduleForm(context, widget.modeId),
+          onTap: () => openScheduleForm(context, widget.modeId),
         ),
       ],
     );
@@ -469,7 +469,7 @@ class _ScrollHint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = _Pal.of(context);
+    final pal = ModePalette.of(context);
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -493,7 +493,7 @@ class _Colon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = _Pal.of(context);
+    final pal = ModePalette.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: 52),
       child: Text(':', style: _serif(context, 34, color: pal.muted)),
@@ -572,7 +572,7 @@ class _TimeStepperState extends State<_TimeStepper> {
 
   @override
   Widget build(BuildContext context) {
-    final pal = _Pal.of(context);
+    final pal = ModePalette.of(context);
 
     Widget chevron(IconData icon, int by) => InkResponse(
       onTap: () => _step(by),
@@ -603,31 +603,31 @@ class _TimeStepperState extends State<_TimeStepper> {
                     return false;
                   },
                   child: CupertinoPicker(
-                  scrollController: _controller,
-                  itemExtent: 52,
-                  looping: true,
-                  diameterRatio: 100,
-                  squeeze: 1,
-                  backgroundColor: Colors.transparent,
-                  selectionOverlay: const SizedBox.shrink(),
-                  children: List.generate(
-                    widget.max + 1,
-                    (index) => Center(
-                      child: Text(
-                        widget.format?.call(index) ??
-                            index.toString().padLeft(2, '0'),
-                        style: _serif(
-                          context,
-                          32,
-                          color: pal.text,
-                        ).copyWith(height: 1),
+                    scrollController: _controller,
+                    itemExtent: 52,
+                    looping: true,
+                    diameterRatio: 100,
+                    squeeze: 1,
+                    backgroundColor: Colors.transparent,
+                    selectionOverlay: const SizedBox.shrink(),
+                    children: List.generate(
+                      widget.max + 1,
+                      (index) => Center(
+                        child: Text(
+                          widget.format?.call(index) ??
+                              index.toString().padLeft(2, '0'),
+                          style: _serif(
+                            context,
+                            32,
+                            color: pal.text,
+                          ).copyWith(height: 1),
+                        ),
                       ),
                     ),
-                  ),
-                  onSelectedItemChanged: (index) {
-                    _lastPickerValue = _wrap(index);
-                    widget.onChanged(_lastPickerValue!);
-                  },
+                    onSelectedItemChanged: (index) {
+                      _lastPickerValue = _wrap(index);
+                      widget.onChanged(_lastPickerValue!);
+                    },
                   ),
                 ),
                 Positioned(
@@ -813,7 +813,7 @@ class _PresetChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = _Pal.of(context);
+    final pal = ModePalette.of(context);
     final textColor = selected ? pal.onPrimary : pal.text;
 
     return GestureDetector(
@@ -844,12 +844,13 @@ class _PresetChip extends StatelessWidget {
   }
 }
 
-Future<void> _openScheduleForm(
+Future<void> openScheduleForm(
   BuildContext context,
   ModeId modeId, {
   ModeSchedule? existingSchedule,
+  bool tasksOnly = false,
 }) async {
-  final pal = _Pal.of(context);
+  final pal = ModePalette.of(context);
   final result = await showModalBottomSheet<_ScheduleFormResult>(
     context: context,
     isScrollControlled: true,
@@ -859,7 +860,12 @@ Future<void> _openScheduleForm(
     ),
     builder: (_) => _scaled(
       context,
-      _ScheduleFormSheet(modeId: modeId, schedule: existingSchedule, pal: pal),
+      _ScheduleFormSheet(
+        modeId: modeId,
+        schedule: existingSchedule,
+        pal: pal,
+        tasksOnly: tasksOnly,
+      ),
     ),
   );
 
@@ -910,7 +916,7 @@ class _ModeScheduleSectionState extends State<_ModeScheduleSection> {
 
   @override
   Widget build(BuildContext context) {
-    final pal = _Pal.of(context);
+    final pal = ModePalette.of(context);
 
     return ListenableBuilder(
       listenable: Listenable.merge([
@@ -989,7 +995,7 @@ class _ModeScheduleSectionState extends State<_ModeScheduleSection> {
                           _ScheduleTile(
                             schedule: schedule,
                             isEditing: _isEditing,
-                            onTap: () => _openScheduleForm(
+                            onTap: () => openScheduleForm(
                               context,
                               widget.modeId,
                               existingSchedule: schedule,
@@ -1025,7 +1031,7 @@ class _ScheduleHistory extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = _Pal.of(context);
+    final pal = ModePalette.of(context);
     final occurrences = modeScheduleService.occurrences
         .where((occurrence) => occurrence.modeId == modeId)
         .take(5)
@@ -1112,7 +1118,7 @@ class _ScheduleTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = _Pal.of(context);
+    final pal = ModePalette.of(context);
     final use24 = timeFormatController.value;
     final when = schedule.repeatWeekly
         ? _formatWeekdays(schedule.weekdays, context.t)
@@ -1217,17 +1223,19 @@ class ModeScheduleChecklist extends StatelessWidget {
   final ModeSchedule schedule;
   final String occurrenceKey;
   final bool interactive;
+  final bool initiallyExpanded;
 
   const ModeScheduleChecklist({
     super.key,
     required this.schedule,
     required this.occurrenceKey,
     this.interactive = true,
+    this.initiallyExpanded = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final pal = _Pal.of(context);
+    final pal = ModePalette.of(context);
     return ListenableBuilder(
       listenable: modeScheduleService,
       builder: (context, _) {
@@ -1242,7 +1250,17 @@ class ModeScheduleChecklist extends StatelessWidget {
             color: pal.card,
             borderRadius: BorderRadius.circular(16),
           ),
-          child: Column(
+          child: ExpansionTile(
+            key: PageStorageKey('checklist-$occurrenceKey'),
+            initiallyExpanded: initiallyExpanded,
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: EdgeInsets.zero,
+            shape: const Border(),
+            collapsedShape: const Border(),
+            title: Text(context.t.yourChecklist),
+            subtitle: Text(
+              context.t.tasksChecked(completed.length, tasks.length),
+            ),
             children: [
               for (final task in tasks)
                 CheckboxListTile(
@@ -1251,7 +1269,11 @@ class ModeScheduleChecklist extends StatelessWidget {
                   value: completed.contains(task.id),
                   title: Text(
                     task.title,
-                    style: _sans(context, 13, color: pal.text),
+                    style: _sans(context, 13, color: pal.text).copyWith(
+                      decoration: completed.contains(task.id)
+                          ? TextDecoration.lineThrough
+                          : null,
+                    ),
                   ),
                   subtitle: Text(
                     context.t.estimatedMinutes(task.durationMinutes),
@@ -1287,7 +1309,7 @@ class ModeScheduleSummaryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = _Pal.of(context);
+    final pal = ModePalette.of(context);
     final use24 = timeFormatController.value;
     final when = schedule.repeatWeekly
         ? _formatWeekdays(schedule.weekdays, context.t)
@@ -1344,12 +1366,14 @@ class ModeScheduleSummaryTile extends StatelessWidget {
 class _ScheduleFormSheet extends StatefulWidget {
   final ModeId modeId;
   final ModeSchedule? schedule;
-  final _Pal pal;
+  final ModePalette pal;
+  final bool tasksOnly;
 
   const _ScheduleFormSheet({
     required this.modeId,
     this.schedule,
     required this.pal,
+    this.tasksOnly = false,
   });
 
   @override
@@ -1470,6 +1494,13 @@ class _ScheduleFormSheetState extends State<_ScheduleFormSheet> {
       return;
     }
 
+    if (_tasks.any((task) => task.durationMinutes > _scheduleMinutes)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.t.taskDurationLimit(_scheduleMinutes))),
+      );
+      return;
+    }
+
     Navigator.pop(
       context,
       _ScheduleFormResult(
@@ -1484,12 +1515,27 @@ class _ScheduleFormSheetState extends State<_ScheduleFormSheet> {
     );
   }
 
+  int get _scheduleMinutes {
+    final minutes =
+        (_timeOfDayToMinutes(_endTime) - _timeOfDayToMinutes(_startTime)) %
+        (24 * 60);
+    return minutes == 0 ? 24 * 60 : minutes;
+  }
+
   Future<void> _editTask({ModeTask? task}) async {
+    if (task == null &&
+        _tasks.length >= ModeScheduleService.maxTasksPerSchedule) {
+      return;
+    }
     final result = await showModalBottomSheet<ModeTask>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      builder: (_) => _TaskEditorSheet(task: task, pal: widget.pal),
+      builder: (_) => _TaskEditorSheet(
+        task: task,
+        pal: widget.pal,
+        maxDurationMinutes: _scheduleMinutes,
+      ),
     );
     if (result == null) return;
 
@@ -1503,7 +1549,7 @@ class _ScheduleFormSheetState extends State<_ScheduleFormSheet> {
     });
   }
 
-  Widget _tasksSection(_Pal pal) {
+  Widget _tasksSection(ModePalette pal) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1528,39 +1574,67 @@ class _ScheduleFormSheetState extends State<_ScheduleFormSheet> {
             style: _sans(context, 12, color: pal.muted),
           )
         else
-          for (final task in _tasks)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Material(
-                color: pal.card,
-                borderRadius: BorderRadius.circular(16),
-                child: ListTile(
-                  dense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                  title: Text(
-                    task.title,
-                    style: _sans(
-                      context,
-                      14,
-                      color: pal.text,
-                      w: FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: Text(
-                    context.t.estimatedMinutes(task.durationMinutes),
-                    style: _sans(context, 11, color: pal.muted),
-                  ),
-                  onTap: () => _editTask(task: task),
-                  trailing: IconButton(
-                    tooltip: context.t.removeTask,
-                    onPressed: () => setState(() {
-                      _tasks.remove(task);
-                    }),
-                    icon: Icon(Icons.delete_outline, color: pal.muted),
-                  ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              context.t.reorderTasksHint,
+              style: _sans(context, 12, color: pal.muted),
+            ),
+          ),
+        ReorderableListView(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          buildDefaultDragHandles: false,
+          onReorderItem: (oldIndex, newIndex) => setState(() {
+            _tasks.insert(newIndex, _tasks.removeAt(oldIndex));
+          }),
+          children: [
+            for (var index = 0; index < _tasks.length; index++)
+              ReorderableDelayedDragStartListener(
+                key: ValueKey(_tasks[index].id),
+                index: index,
+                child: Builder(
+                  builder: (context) {
+                    final task = _tasks[index];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Material(
+                        color: pal.card,
+                        borderRadius: BorderRadius.circular(16),
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                          ),
+                          title: Text(
+                            task.title,
+                            style: _sans(
+                              context,
+                              14,
+                              color: pal.text,
+                              w: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: Text(
+                            context.t.estimatedMinutes(task.durationMinutes),
+                            style: _sans(context, 11, color: pal.muted),
+                          ),
+                          onTap: () => _editTask(task: task),
+                          trailing: IconButton(
+                            tooltip: context.t.removeTask,
+                            onPressed: () => setState(() {
+                              _tasks.remove(task);
+                            }),
+                            icon: Icon(Icons.delete_outline, color: pal.muted),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
-            ),
+          ],
+        ),
       ],
     );
   }
@@ -1596,7 +1670,7 @@ class _ScheduleFormSheetState extends State<_ScheduleFormSheet> {
     );
   }
 
-  Widget _weekdayCircles(_Pal pal) {
+  Widget _weekdayCircles(ModePalette pal) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -1632,7 +1706,7 @@ class _ScheduleFormSheetState extends State<_ScheduleFormSheet> {
     );
   }
 
-  Widget _calendar(_Pal pal) {
+  Widget _calendar(ModePalette pal) {
     final order = _weekdayOrder;
     final monthStart = DateTime(_calendarDate.year, _calendarDate.month, 1);
     final leading = (monthStart.weekday - order.first + 7) % 7;
@@ -1775,7 +1849,9 @@ class _ScheduleFormSheetState extends State<_ScheduleFormSheet> {
               ),
               const SizedBox(height: 12),
               Text(
-                widget.schedule == null
+                widget.tasksOnly
+                    ? context.t.editTasks
+                    : widget.schedule == null
                     ? context.t.planMode(
                         context.t.modeName(widget.modeId.value),
                       )
@@ -1785,86 +1861,108 @@ class _ScheduleFormSheetState extends State<_ScheduleFormSheet> {
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
               const SizedBox(height: 14),
-              Text(
-                context.t.scheduleName,
-                style: _sans(context, 13, color: pal.muted, w: FontWeight.w600),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _nameController,
-                textCapitalization: TextCapitalization.sentences,
-                maxLength: 30,
-                style: _sans(context, 15, color: pal.text),
-                decoration: InputDecoration(
-                  counterText: '',
-                  hintText: context.t.scheduleNameHint,
-                  hintStyle: _sans(context, 15, color: pal.muted),
-                  filled: true,
-                  fillColor: pal.card,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    borderSide: BorderSide.none,
+              if (!widget.tasksOnly) ...[
+                Text(
+                  context.t.scheduleName,
+                  style: _sans(
+                    context,
+                    13,
+                    color: pal.muted,
+                    w: FontWeight.w600,
                   ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                context.t.scheduleDaysTitle,
-                style: _sans(context, 13, color: pal.muted, w: FontWeight.w600),
-              ),
-              const SizedBox(height: 10),
-              if (_repeatWeekly) _weekdayCircles(pal) else _calendar(pal),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          context.t.repeatWeekly,
-                          style: _sans(
-                            context,
-                            14,
-                            color: pal.text,
-                            w: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          context.t.repeatWeeklyDescription,
-                          style: _sans(context, 11, color: pal.muted),
-                        ),
-                      ],
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _nameController,
+                  textCapitalization: TextCapitalization.sentences,
+                  maxLength: 30,
+                  style: _sans(context, 15, color: pal.text),
+                  decoration: InputDecoration(
+                    counterText: '',
+                    hintText: context.t.scheduleNameHint,
+                    hintStyle: _sans(context, 15, color: pal.muted),
+                    filled: true,
+                    fillColor: pal.card,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      borderSide: BorderSide.none,
                     ),
                   ),
-                  Switch(
-                    value: _repeatWeekly,
-                    activeThumbColor: pal.onPrimary,
-                    activeTrackColor: pal.primary,
-                    onChanged: (value) => setState(() {
-                      _repeatWeekly = value;
-                      if (_repeatWeekly) _dates.clear();
-                    }),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  context.t.scheduleDaysTitle,
+                  style: _sans(
+                    context,
+                    13,
+                    color: pal.muted,
+                    w: FontWeight.w600,
                   ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  _timeTile(context.t.from, _startTime, _pickStartTime),
-                  const SizedBox(width: 12),
-                  _timeTile(context.t.to, _endTime, _pickEndTime),
-                ],
-              ),
-              const SizedBox(height: 18),
+                ),
+                const SizedBox(height: 10),
+                if (_repeatWeekly) _weekdayCircles(pal) else _calendar(pal),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            context.t.repeatWeekly,
+                            style: _sans(
+                              context,
+                              14,
+                              color: pal.text,
+                              w: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            context.t.repeatWeeklyDescription,
+                            style: _sans(context, 11, color: pal.muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: _repeatWeekly,
+                      activeThumbColor: pal.onPrimary,
+                      activeTrackColor: pal.primary,
+                      onChanged: (value) => setState(() {
+                        _repeatWeekly = value;
+                        if (_repeatWeekly) _dates.clear();
+                      }),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    _timeTile(context.t.from, _startTime, _pickStartTime),
+                    const SizedBox(width: 12),
+                    _timeTile(context.t.to, _endTime, _pickEndTime),
+                  ],
+                ),
+                const SizedBox(height: 18),
+              ] else ...[
+                Text(
+                  widget.schedule!.name,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 8),
+                Text(context.t.futureTasksHint),
+                const SizedBox(height: 16),
+              ],
               _tasksSection(pal),
               const SizedBox(height: 18),
               _PillButton(
-                label: widget.schedule == null
+                label: widget.tasksOnly
+                    ? context.t.saveTasks
+                    : widget.schedule == null
                     ? context.t.saveSchedule
                     : context.t.updateSchedule,
                 onTap: _save,
@@ -1899,9 +1997,14 @@ class _ScheduleFormResult {
 
 class _TaskEditorSheet extends StatefulWidget {
   final ModeTask? task;
-  final _Pal pal;
+  final ModePalette pal;
+  final int maxDurationMinutes;
 
-  const _TaskEditorSheet({this.task, required this.pal});
+  const _TaskEditorSheet({
+    this.task,
+    required this.pal,
+    required this.maxDurationMinutes,
+  });
 
   @override
   State<_TaskEditorSheet> createState() => _TaskEditorSheetState();
@@ -1926,7 +2029,8 @@ class _TaskEditorSheetState extends State<_TaskEditorSheet> {
 
   void _save() {
     final title = _titleController.text.trim();
-    if (title.isEmpty) return;
+    if (title.isEmpty || _duration < 1 || _duration > widget.maxDurationMinutes)
+      return;
     Navigator.pop(
       context,
       ModeTask(
@@ -1945,17 +2049,6 @@ class _TaskEditorSheetState extends State<_TaskEditorSheet> {
   Widget build(BuildContext context) {
     final pal = widget.pal;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final durationOptions = <int>{
-      5,
-      10,
-      15,
-      20,
-      25,
-      30,
-      45,
-      60,
-      _duration,
-    }.toList()..sort();
     return SafeArea(
       top: false,
       child: Padding(
@@ -1984,29 +2077,43 @@ class _TaskEditorSheetState extends State<_TaskEditorSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<int>(
-              initialValue: _duration,
-              decoration: InputDecoration(
-                labelText: context.t.taskDuration,
-                filled: true,
-                fillColor: pal.card,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
+            ListTile(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
               ),
-              items: durationOptions
-                  .map(
-                    (minutes) => DropdownMenuItem(
-                      value: minutes,
-                      child: Text(
-                        '$minutes ${context.t.minutesLabel.toLowerCase()}',
-                      ),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (value) =>
-                  setState(() => _duration = value ?? _duration),
+              tileColor: pal.card,
+              title: Text(context.t.taskDuration),
+              subtitle: Text(
+                '$_duration ${context.t.minutesLabel.toLowerCase()}',
+              ),
+              trailing: const Icon(Icons.expand_more),
+              onTap: () async {
+                FocusScope.of(context).unfocus();
+                final selected = await _showScheduleTimePicker(
+                  context: context,
+                  title: context.t.taskDuration,
+                  initialTime: TimeOfDay(
+                    hour: _duration ~/ 60,
+                    minute: _duration % 60,
+                  ),
+                  duration: true,
+                  maxDurationMinutes: widget.maxDurationMinutes,
+                );
+                if (selected != null && mounted) {
+                  setState(
+                    () => _duration = selected.hour * 60 + selected.minute,
+                  );
+                }
+              },
+            ),
+            const SizedBox(height: 8),
+            Text(
+              context.t.taskDurationLimit(widget.maxDurationMinutes),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: _duration > widget.maxDurationMinutes
+                    ? Theme.of(context).colorScheme.error
+                    : pal.muted,
+              ),
             ),
             const SizedBox(height: 18),
             _PillButton(label: context.t.saveTask, onTap: _save),
@@ -2051,6 +2158,8 @@ Future<TimeOfDay?> _showScheduleTimePicker({
   required BuildContext context,
   required String title,
   required TimeOfDay initialTime,
+  bool duration = false,
+  int? maxDurationMinutes,
 }) {
   return showModalBottomSheet<TimeOfDay>(
     context: context,
@@ -2061,7 +2170,12 @@ Future<TimeOfDay?> _showScheduleTimePicker({
     ),
     builder: (sheetContext) => _scaled(
       sheetContext,
-      _ScrollableTimePickerSheet(title: title, initialTime: initialTime),
+      _ScrollableTimePickerSheet(
+        title: title,
+        initialTime: initialTime,
+        duration: duration,
+        maxDurationMinutes: maxDurationMinutes,
+      ),
     ),
   );
 }
@@ -2069,10 +2183,14 @@ Future<TimeOfDay?> _showScheduleTimePicker({
 class _ScrollableTimePickerSheet extends StatefulWidget {
   final String title;
   final TimeOfDay initialTime;
+  final bool duration;
+  final int? maxDurationMinutes;
 
   const _ScrollableTimePickerSheet({
     required this.title,
     required this.initialTime,
+    this.duration = false,
+    this.maxDurationMinutes,
   });
 
   @override
@@ -2092,17 +2210,19 @@ class _ScrollableTimePickerSheetState
     final t = widget.initialTime;
     _minute = t.minute;
     _isPm = t.hour >= 12;
-    _hour = timeFormatController.value ? t.hour : t.hour % 12;
+    _hour = widget.duration || timeFormatController.value
+        ? t.hour
+        : t.hour % 12;
   }
 
   TimeOfDay get _selectedTime {
-    if (timeFormatController.value) {
+    if (widget.duration || timeFormatController.value) {
       return TimeOfDay(hour: _hour, minute: _minute);
     }
     return TimeOfDay(hour: _hour + (_isPm ? 12 : 0), minute: _minute);
   }
 
-  Widget _periodChip(String label, bool pm, _Pal pal) {
+  Widget _periodChip(String label, bool pm, ModePalette pal) {
     final selected = _isPm == pm;
     return GestureDetector(
       onTap: () => setState(() => _isPm = pm),
@@ -2130,8 +2250,8 @@ class _ScrollableTimePickerSheetState
 
   @override
   Widget build(BuildContext context) {
-    final pal = _Pal.of(context);
-    final use24 = timeFormatController.value;
+    final pal = ModePalette.of(context);
+    final use24 = widget.duration || timeFormatController.value;
 
     return SafeArea(
       top: false,
@@ -2157,6 +2277,10 @@ class _ScrollableTimePickerSheetState
               style: Theme.of(context).textTheme.headlineMedium,
             ),
             const SizedBox(height: 12),
+            Text(
+              context.t.scrollTimeHint,
+              style: _sans(context, 12, color: pal.muted),
+            ),
             Container(
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(12, 16, 12, 18),
@@ -2201,10 +2325,46 @@ class _ScrollableTimePickerSheetState
               ),
             ),
             const SizedBox(height: 12),
+            if (widget.duration &&
+                _selectedTime.hour == 0 &&
+                _selectedTime.minute == 0)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  context.t.taskDurationMinimum,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            if (widget.maxDurationMinutes != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  context.t.taskDurationLimit(widget.maxDurationMinutes!),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color:
+                        _selectedTime.hour * 60 + _selectedTime.minute >
+                            widget.maxDurationMinutes!
+                        ? Theme.of(context).colorScheme.error
+                        : pal.muted,
+                  ),
+                ),
+              ),
             _PillButton(
-              label:
-                  'Save ${formatScheduleTime(_selectedTime, use24HourTime: use24)}',
-              onTap: () => Navigator.pop(context, _selectedTime),
+              label: widget.duration
+                  ? '${context.t.saveTask} · ${_selectedTime.hour * 60 + _selectedTime.minute} ${context.t.minutesLabel.toLowerCase()}'
+                  : 'Save ${formatScheduleTime(_selectedTime, use24HourTime: use24)}',
+              onTap: () {
+                if (widget.duration &&
+                    _selectedTime.hour == 0 &&
+                    _selectedTime.minute == 0) {
+                  return;
+                }
+                if (widget.maxDurationMinutes != null &&
+                    _selectedTime.hour * 60 + _selectedTime.minute >
+                        widget.maxDurationMinutes!)
+                  return;
+                Navigator.pop(context, _selectedTime);
+              },
             ),
           ],
         ),
@@ -2248,7 +2408,7 @@ bool _sameWeekdays(List<int> weekdays, List<int> expected) {
 
 /// Stopping a running timer takes a deliberate choice: the stop button in the
 /// dialog unlocks after a few seconds.
-Future<void> _confirmStop(
+Future<void> confirmStopTimer(
   BuildContext context,
   FocusTimerService timer,
 ) async {
@@ -2276,7 +2436,7 @@ class _ActiveTimerCard extends StatelessWidget {
     return ListenableBuilder(
       listenable: timer,
       builder: (context, _) {
-        final pal = _Pal.of(context);
+        final pal = ModePalette.of(context);
         final t = context.t;
 
         final totalMs = timer.selectedDuration.inMilliseconds;
@@ -2305,7 +2465,11 @@ class _ActiveTimerCard extends StatelessWidget {
                       children: [
                         // When the time is up the countdown turns into a check mark.
                         if (timer.hasEnded)
-                          Icon(Icons.check_rounded, size: 96, color: pal.primary)
+                          Icon(
+                            Icons.check_rounded,
+                            size: 96,
+                            color: pal.primary,
+                          )
                         else
                           Text(
                             _clockText(timer.remaining),
@@ -2339,7 +2503,7 @@ class _ActiveTimerCard extends StatelessWidget {
                       child: _PillButton(
                         label: t.cancel,
                         filled: false,
-                        onTap: () => _confirmStop(context, timer),
+                        onTap: () => confirmStopTimer(context, timer),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -2481,7 +2645,10 @@ class _FocusHistorySection extends StatelessWidget {
   }
 
   /// Deleting needs a 5 second wait, so it is never an accidental tap.
-  Future<void> _confirmDelete(BuildContext context, FocusSession session) async {
+  Future<void> _confirmDelete(
+    BuildContext context,
+    FocusSession session,
+  ) async {
     final ok = await showCooldownConfirm(
       context,
       title: 'Delete this session?',
@@ -2495,12 +2662,13 @@ class _FocusHistorySection extends StatelessWidget {
 
   /// One history line: time and date on the left, one small icon button per
   /// action on the right. Stopped sessions get a thin progress bar.
-  Widget _row(BuildContext context, _Pal pal, FocusSession session) {
+  Widget _row(BuildContext context, ModePalette pal, FocusSession session) {
     final planned = session.plannedSeconds;
     final stopped = !session.completed;
     // A session that was already continued is finished business: no bar,
     // no "time left", just a small note.
-    final showBar = stopped && !session.resumed && planned != null && planned > 0;
+    final showBar =
+        stopped && !session.resumed && planned != null && planned > 0;
     final left = session.resumed
         ? ' · resumed'
         : (session.remainingSeconds > 0
@@ -2576,7 +2744,7 @@ class _FocusHistorySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = _Pal.of(context);
+    final pal = ModePalette.of(context);
 
     return ListenableBuilder(
       listenable: focusHistoryService,
@@ -2663,7 +2831,7 @@ class _RoundIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = _Pal.of(context);
+    final pal = ModePalette.of(context);
 
     return Tooltip(
       message: tooltip,

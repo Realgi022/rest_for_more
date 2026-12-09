@@ -152,7 +152,7 @@ Future<void> main() async {
 
       if (timer.timerStarted) return;
 
-      timer.startWithDuration(remaining);
+      timer.startWithDuration(remaining, modeId: modeId);
     });
   }
   modeScheduleService.startRunner();

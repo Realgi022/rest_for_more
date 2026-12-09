@@ -19,6 +19,7 @@ class FocusTimerService extends ChangeNotifier {
   Duration endTime = Duration.zero;
 
   Timer? _timer;
+  int _session = 0;
   DateTime? _endTime;
 
   bool isRunning = false;
@@ -83,6 +84,8 @@ class FocusTimerService extends ChangeNotifier {
 
     activeModeId = modeId;
     _continuing = null;
+    _session++;
+    hasEnded = false;
     remaining = duration;
 
     _startCountdown();
@@ -103,6 +106,8 @@ class FocusTimerService extends ChangeNotifier {
     selectedHours = duration.inHours;
     selectedMinutes = duration.inMinutes.remainder(60);
     selectedSeconds = duration.inSeconds.remainder(60);
+    _session++;
+    hasEnded = false;
     remaining = duration;
 
     _startCountdown();
@@ -167,6 +172,8 @@ class FocusTimerService extends ChangeNotifier {
   }
 
   Future<void> finishTimer() async {
+    if (hasEnded) return;
+    final session = _session;
     if (!hasEnded) {
       final before = _continuing;
       final planned = before?.plannedSeconds ?? selectedDuration.inSeconds;
@@ -190,6 +197,7 @@ class FocusTimerService extends ChangeNotifier {
     notifyListeners();
 
     await Future.delayed(const Duration(seconds: 5));
+    if (session != _session) return;
 
     isRunning = false;
     isPaused = false;
@@ -200,8 +208,9 @@ class FocusTimerService extends ChangeNotifier {
   }
 
   void cancelTimer() {
-    // Stopped early: keep it in the history (ignore accidental taps < 5 sec).
-    // A continued session gets the new minutes added to its own line.
+    _session++;
+    // Stopped early: keep it in history (ignore accidental taps under 5 seconds).
+    // A continued session adds its new progress to its existing history entry.
     if (timerStarted && !hasEnded) {
       final done = elapsed;
       final before = _continuing;

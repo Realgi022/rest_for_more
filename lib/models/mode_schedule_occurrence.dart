@@ -11,6 +11,9 @@ class ModeScheduleOccurrence {
   final List<ModeTask> tasks;
   final Set<String> completedTaskIds;
   final DateTime? completedAt;
+  final String? _status;
+  // Existing sessions in a hot-reloaded app have no verified timer outcome.
+  String get status => _status ?? 'legacy';
 
   const ModeScheduleOccurrence({
     required this.key,
@@ -22,13 +25,15 @@ class ModeScheduleOccurrence {
     required this.tasks,
     this.completedTaskIds = const {},
     this.completedAt,
-  });
+    String status = 'active',
+  }) : _status = status; // ignore: prefer_initializing_formals
 
   ModeScheduleOccurrence copyWith({
     List<ModeTask>? tasks,
     Set<String>? completedTaskIds,
     DateTime? completedAt,
     bool clearCompletedAt = false,
+    String? status,
   }) {
     return ModeScheduleOccurrence(
       key: key,
@@ -38,6 +43,7 @@ class ModeScheduleOccurrence {
       startedAt: startedAt,
       endedAt: endedAt,
       tasks: tasks ?? this.tasks,
+      status: status ?? this.status,
       completedTaskIds: completedTaskIds ?? this.completedTaskIds,
       completedAt: clearCompletedAt ? null : completedAt ?? this.completedAt,
     );
@@ -53,12 +59,15 @@ class ModeScheduleOccurrence {
     'tasks': tasks.map((task) => task.toJson()).toList(),
     'completedTaskIds': completedTaskIds.toList(),
     'completedAt': completedAt?.toIso8601String(),
+    'status': status,
   };
 
   factory ModeScheduleOccurrence.fromJson(Map<String, Object?> json) {
     final encodedTasks = json['tasks'] as List? ?? const [];
     return ModeScheduleOccurrence(
       key: json['key'] as String,
+      // Legacy completedAt also meant all tasks checked, so it cannot prove timer completion.
+      status: json['status'] as String? ?? 'legacy',
       scheduleId: json['scheduleId'] as String,
       modeId: ModeId.fromValue(json['modeId'] as String? ?? 'focus'),
       scheduleName: json['scheduleName'] as String? ?? 'Schedule',

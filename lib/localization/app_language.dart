@@ -42,6 +42,55 @@ class AppStrings {
 
   const AppStrings(this.language);
 
+  String get timerPaused => _nl ? 'Timer gepauzeerd' : 'Timer paused';
+  String get close => _nl ? 'Sluiten' : 'Close';
+  String taskDurationLimit(int minutes) => _nl
+      ? 'Een taak kan niet langer duren dan de planning zelf (maximaal $minutes minuten).'
+      : 'A task cannot be longer than its schedule (maximum $minutes minutes).';
+  String get taskDurationMinimum =>
+      _nl ? 'Kies minimaal 1 minuut.' : 'Choose at least 1 minute.';
+  String get saveTasks => _nl ? 'Taken opslaan' : 'Save tasks';
+  String get yourChecklist => _nl ? 'Jouw checklist' : 'Your checklist';
+  String tasksChecked(int done, int total) => _nl
+      ? '$done van $total taken afgevinkt'
+      : '$done of $total tasks checked';
+  String get reorderTasksHint => _nl
+      ? 'Houd een taak ingedrukt en sleep om te sorteren. Tik om te bewerken.'
+      : 'Hold and drag a task to reorder. Tap to edit.';
+  String get scrollTimeHint =>
+      _nl ? 'Scroll om de tijd aan te passen' : 'Scroll to adjust the time';
+  String get completedSchedules =>
+      _nl ? 'Voltooide schema’s' : 'Completed schedules';
+  String get finishedToday => _nl
+      ? 'Vandaag voltooid · Nieuwste eerst'
+      : 'Finished today · Most recent first';
+  String get noCompletedSchedules =>
+      _nl ? 'Nog geen voltooide schema’s' : 'No completed schedules yet';
+  String get completedSchedulesHint => _nl
+      ? 'Timers die je vandaag voltooit verschijnen hier met hun checklistresultaten.'
+      : 'Timers you finish today will appear here, with their checklist results.';
+  String get savedChecklistHint => _nl
+      ? 'Opgeslagen resultaat van deze sessie. Niet-afgevinkte taken blijven open.'
+      : 'Saved result for this session. Unchecked tasks stay unchecked.';
+  String get noChecklist =>
+      _nl ? 'Geen checklist gepland' : 'No checklist planned';
+  String get allTasksChecked => _nl
+      ? 'Alle taken afgevinkt. Je timer loopt door.'
+      : 'All tasks checked. Your timer continues.';
+  String get futureTasksHint => _nl
+      ? 'Wijzigingen gelden voor toekomstige sessies. De actieve checklist blijft ongewijzigd.'
+      : 'Changes apply to future sessions. The active checklist stays unchanged.';
+  String showCompleted(int count) => _nl
+      ? 'Toon alle $count voltooide schema’s'
+      : 'Show all $count completed schedules';
+  String get showLess => _nl ? 'Toon minder' : 'Show less';
+  String get editTasks => _nl ? 'Taken bewerken' : 'Edit tasks';
+  String get remainingLabel => _nl ? 'resterend' : 'remaining';
+  String elapsedPercent(int percent) =>
+      _nl ? 'Tijd verstreken · $percent%' : 'Time elapsed · $percent%';
+  String finishedAt(String time) =>
+      _nl ? 'Voltooid om $time' : 'Finished at $time';
+
   bool get _nl => language == AppLanguage.dutch;
 
   String get today => _nl ? 'Vandaag' : 'Today';
@@ -383,7 +432,6 @@ class AppStrings {
   String get focusTimer => _nl ? 'Focustimer' : 'Focus timer';
   String timerDuration(String duration) =>
       _nl ? 'Timer $duration' : 'Timer $duration';
-  String get timerPaused => _nl ? 'Timer gepauzeerd' : 'Timer paused';
 
   // Focus scheduling translations.
   String get plannedFocus => _nl ? 'Geplande focus' : 'Planned Focus';
